@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>夜市大亂鬥</title>
+<meta name="description" content="最多六人連線的夜市小吃亂鬥遊戲，打開瀏覽器就能玩。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><ellipse cx='16' cy='17' rx='12' ry='11' fill='%23e4553d' stroke='%231b2238' stroke-width='3'/><path d='M12 4h8M12 30h8' stroke='%231b2238' stroke-width='4'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="menu">
+<main id="menu" class="screen">
+  <h1>夜市大亂鬥</h1>
+  <p class="lead">打烊之後，小吃們開始搶攤位。最多六人連線，開房後把連結傳給朋友就能打。</p>
+  <div id="parade" aria-hidden="true"></div>
+  <div class="counter">
+    <label for="name">暱稱</label>
+    <input id="name" maxlength="10" autocomplete="nickname" placeholder="客人">
+    <div class="row">
+      <button id="create" class="primary">開房間</button>
+      <button id="solo">單人練習</button>
+    </div>
+    <form id="joinForm" class="row">
+      <input id="joinCode" aria-label="房號" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="房號">
+      <button id="join">加入房間</button>
+    </form>
+    <p id="menuNote" class="note" role="status"></p>
+  </div>
+</main>
+
+<main id="lobby" class="screen" hidden>
+  <header>
+    <h2>選鬥士</h2>
+    <div id="roomBox" hidden>房號 <b id="code"></b> <button id="copy" class="small">複製邀請連結</button> <span id="ping"></span></div>
+    <button id="leave" class="small">離開</button>
+  </header>
+  <div class="columns">
+    <section>
+      <div id="fighters"></div>
+      <p id="skills"></p>
+    </section>
+    <section class="side">
+      <ul id="roster"></ul>
+      <button id="addBot" class="small">加入電腦對手</button>
+      <div id="teamPick" class="row"><button id="red" class="small">我要紅隊</button><button id="blue" class="small">我要藍隊</button></div>
+      <h3>玩法</h3><div id="modes" class="chips"></div><p id="modeHint" class="note"></p>
+      <h3>場地</h3><div id="stages" class="chips"></div>
+      <button id="start" class="primary">開打</button>
+      <p id="lobbyNote" class="note" role="status"></p>
+    </section>
+  </div>
+  <p class="keys"><kbd>WASD</kbd>／<kbd>方向鍵</kbd> 移動，連按兩下左右可奔跑　<kbd>J</kbd> 攻擊、撿東西　<kbd>K</kbd> 跳　<kbd>L</kbd> 防禦　<kbd>U</kbd> <kbd>I</kbd> 絕招</p>
+</main>
+
+<main id="arena" class="screen" hidden>
+  <div id="stageBox">
+    <canvas id="game" aria-label="對戰畫面"></canvas>
+    <button id="quit" class="small"></button>
+    <div id="result" hidden>
+      <h2 id="resultText"></h2>
+      <ul id="resultList"></ul>
+      <button id="again" class="primary">回到房間</button>
+      <p id="resultWait">等待房主回到房間。</p>
+    </div>
+  </div>
+  <div id="touch" aria-hidden="true">
+    <div id="pad"><i></i></div>
+    <div id="buttons"><button data-bit="S1">絕一</button><button data-bit="S2">絕二</button><button data-bit="G">防</button><button data-bit="J">跳</button><button data-bit="A">打</button></div>
+  </div>
+</main>
+<button id="mute" class="small"></button>
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

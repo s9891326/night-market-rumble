@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Sim, B, W, DEPTH, unpack, blend } from '../src/sim.js';
+import { PLAYABLE, KINDS } from '../src/fighters.js';
+
+const duel = (a = 'boba', b = 'tofu', gap = 45) => {
+  const s = new Sim({ players: [{ slot: 0, kind: a }, { slot: 1, kind: b }] });
+  const [p, q] = s.fighters;
+  Object.assign(p, { x: 800, z: 90, face: 1, inv: 0, mp: 100 });
+  Object.assign(q, { x: 800 + gap, z: 90, face: -1, inv: 0, mp: 100 });
+  s.itemClock = 1e9;
+  return [s, p, q];
+};
+const press = (s, slot, p, h = p) => s.step({ [slot]: { h, p } });
+const idle = (s, n, inp = {}) => { for (let i = 0; i < n; i++) s.step(inp); };
+
+test('a jab hurts a nearby foe once, and misses one on another depth line', () => {
+  const [s, , q] = duel();
+  press(s, 0, B.A); idle(s, 15);
+  assert.equal(q.maxHp - q.hp, 5);
+  const [s2, , q2] = duel();
+  q2.z = 170;
+  press(s2, 0, B.A); idle(s2, 15);
+  assert.equal(q2.hp, q2.maxHp);
+});
+
+test('three jabs chain into a knockdown', () => {
+  const [s, , q] = duel();
+  const seen = new Set();
+  for (let i = 0; i < 90; i++) { s.step(i % 8 === 0 && i < 48 ? { 0: { h: B.A, p: B.A } } : {}); seen.add(q.st); }
+  assert.ok(seen.has('hurt') && seen.has('fly') && seen.has('down'));
+});
+
+test('guarding the right way blocks most damage, the wrong way does not', () => {
+  const [s, , q] = duel();
+  idle(s, 1, { 1: { h: B.G, p: B.G } });
+  for (let i = 0; i < 15; i++) s.step({ 0: { h: B.A, p: i ? 0 : B.A }, 1: { h: B.G, p: 0 } });
+  assert.ok(q.maxHp - q.hp < 1);
+  const [s2, , q2] = duel();
+  q2.face = 1;
+  for (let i = 0; i < 15; i++) s2.step({ 0: { h: B.A, p: i ? 0 : B.A }, 1: { h: B.G, p: 0 } });
+  assert.equal(q2.maxHp - q2.hp, 5);
+});
+
+test('every skill of every fighter spends energy and has an effect', () => {
+  for (const kind of PLAYABLE) for (const id of ['s1', 's2']) {
+    const [s, p, q] = duel(kind, 'boba', kind === 'tofu' && id === 's2' ? 220 : 60);
+    p.hp = 50;
+    press(s, 0, id === 's1' ? B.S1 : B.S2);
+    assert.equal(p.st, 'atk', `${kind} ${id} starts`);
+    assert.ok(p.mp <= 100 - KINDS[kind][id].cost + 1);
+    let effect = false;
+    for (let i = 0; i < 110; i++) { s.step({}); effect ||= q.hp < q.maxHp || p.hp > 50 || p.armor > 0; }
+    assert.ok(effect, `${kind} ${id} does something`);
+  }
+});
+
+test('a skill without enough energy does not start', () => {
+  const [s, p] = duel();
+  p.mp = 3;
+  press(s, 0, B.S1);
+  assert.notEqual(p.st, 'atk');
+});
+
+test('double tap runs; fighters stay inside the arena', () => {
+  const [s, p, q] = duel();
+  q.x = 100;
+  press(s, 0, B.R); idle(s, 3); press(s, 0, B.R);
+  assert.equal(p.st, 'run');
+  idle(s, 600, { 0: { h: B.R | B.D, p: 0 } });
+  assert.ok(p.x <= W && p.z <= DEPTH);
+});
+
+test('ice freezes, soda heals, stools can be thrown', () => {
+  const [s, , q] = duel('mango', 'boba', 120);
+  press(s, 0, B.S1); idle(s, 30);
+  assert.ok(q.frozen > 0);
+
+  const [s2, p2, q2] = duel('boba', 'tofu', 200);
+  p2.hp = 40;
+  s2.items.push({ id: 900, look: 'soda', x: p2.x, z: p2.z, y: 0, vx: 0, vy: 0, by: 0 });
+  press(s2, 0, B.A);
+  assert.equal(p2.hp, 65);
+  s2.items.push({ id: 901, look: 'stool', x: p2.x, z: p2.z, y: 0, vx: 0, vy: 0, by: 0 });
+  press(s2, 0, B.A);
+  assert.equal(p2.held, 901);
+  press(s2, 0, B.A); idle(s2, 45);
+  assert.ok(q2.hp < q2.maxHp);
+});
+
+test('teammates cannot hurt each other', () => {
+  const s = new Sim({ mode: 'team', players: [{ slot: 0, kind: 'boba', team: 1 }, { slot: 1, kind: 'tofu', team: 1 }, { slot: 2, kind: 'mango', team: 2 }] });
+  const [p, q] = s.fighters;
+  Object.assign(p, { x: 800, z: 90, face: 1 }); Object.assign(q, { x: 840, z: 90, inv: 0 });
+  press(s, 0, B.A); idle(s, 15);
+  assert.equal(q.hp, q.maxHp);
+});
+
+test('bot matches finish in every mode with valid numbers and small snapshots', () => {
+  for (const mode of ['ffa', 'team', 'coop']) for (let seed = 1; seed <= 6; seed++) {
+    const players = PLAYABLE.map((kind, slot) => ({ slot, kind, team: 1 + (slot % 2), bot: true }));
+    const s = new Sim({ mode, players, seed });
+    let biggest = 0;
+    while (!s.over && s.t < 60 * 60 * 8) {
+      s.step({}); s.events.length = 0;
+      if (s.t % 50) continue;
+      for (const f of s.fighters) for (const k of ['x', 'y', 'z', 'hp', 'mp']) assert.ok(Number.isFinite(f[k]), `${k} of ${f.kind}`);
+      biggest = Math.max(biggest, JSON.stringify(s.pack()).length);
+    }
+    assert.ok(s.over, `${mode} seed ${seed} finished`);
+    assert.ok(biggest < 8000, `snapshot was ${biggest} bytes`);
+  }
+});
+
+test('views survive JSON and blend between snapshots', () => {
+  const [s, p] = duel();
+  const a = unpack(JSON.parse(JSON.stringify(s.pack())));
+  const x0 = p.x;
+  idle(s, 2, { 0: { h: B.R, p: 0 } });
+  const mid = blend(a, unpack(s.pack()), 0.5).fighters[0].x;
+  assert.ok(mid > x0 && mid < p.x);
+});

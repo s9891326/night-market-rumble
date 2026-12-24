@@ -1,0 +1,40 @@
+# 夜市大亂鬥
+
+最多六人連線的瀏覽器亂鬥遊戲。名稱、角色、招式、場景和音樂都是原創。
+
+## 執行
+
+    npm start      # 開啟 http://localhost:8123
+    npm test       # 戰鬥核心測試（需要 Node.js）
+
+全部都是靜態檔案，不需要建置，可以直接放上 GitHub Pages。
+
+## 操作
+
+| 按鍵 | 動作 |
+| --- | --- |
+| WASD／方向鍵 | 移動，連按兩下左右可奔跑 |
+| J（Z） | 攻擊、撿東西、丟塑膠椅 |
+| K（X） | 跳 |
+| L（C） | 防禦 |
+| U、I（V、B） | 絕招，消耗香氣 |
+
+手機會顯示觸控按鍵，建議橫拿。
+
+## 連線方式
+
+房主的瀏覽器負責計算戰鬥，其他玩家以 WebRTC 直接連到房主。PeerJS 的公用伺服器只用來讓玩家找到彼此。
+
+- 房主關閉分頁，房間就會結束。
+- 有些公司或學校網路會擋住直連。
+
+## 換上 AGY 產的圖
+
+    node tools/generate-art.mjs          # 產生所有還沒有的圖
+    node tools/generate-art.mjs boba     # 只重產一張
+
+需要 AGY 和 Python 的 Pillow。工具會產圖、去背、對齊腳底，並登記到 `assets/manifest.json`。沒有登記的角色和場景會使用內建的向量圖。
+
+## 第三方套件
+
+PeerJS 1.5.4（MIT，授權文字在 `vendor/peerjs.LICENSE`）。

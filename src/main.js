@@ -1,0 +1,281 @@
+import { Sim, B, unpack, blend } from './sim.js';
+import { FIGHTERS, PLAYABLE, STAGES, MODES } from './fighters.js';
+import { Renderer, drawFighter, loadArt, slotColor, TEAM } from './render.js';
+import { Host, Guest, cleanName, cleanCode, MAX_PLAYERS } from './net.js';
+import * as audio from './audio.js';
+
+const $ = id => document.getElementById(id);
+const show = id => { for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id; document.body.dataset.screen = id; };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+
+const G = { role: null, me: 0, roster: [], mode: 'ffa', stage: 0, playing: false, sim: null, host: null, guest: null, views: [], offset: null, events: [], shownOver: false };
+const renderer = new Renderer($('game'));
+
+// ---------- input ----------
+const KEYS = { ArrowLeft: B.L, ArrowRight: B.R, ArrowUp: B.U, ArrowDown: B.D, KeyA: B.L, KeyD: B.R, KeyW: B.U, KeyS: B.D,
+  KeyJ: B.A, KeyK: B.J, KeyL: B.G, KeyU: B.S1, KeyI: B.S2, KeyZ: B.A, KeyX: B.J, KeyC: B.G, KeyV: B.S1, KeyB: B.S2 };
+const down = new Set();
+let touchMask = 0, held = 0, pressed = 0;
+function refresh() {
+  let h = touchMask;
+  for (const code of down) h |= KEYS[code];
+  pressed |= h & ~held; held = h;
+  if (G.playing) G.guest?.input(h);
+}
+addEventListener('keydown', e => {
+  if (!(e.code in KEYS) || !G.playing || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault(); down.add(e.code); refresh();
+});
+addEventListener('keyup', e => { if (down.delete(e.code)) refresh(); });
+const letGo = () => { down.clear(); touchMask = 0; refresh(); };
+addEventListener('blur', letGo);
+
+function setupTouch() {
+  const pad = $('pad'), nub = pad.firstElementChild;
+  let id = null;
+  const steer = e => {
+    const r = pad.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1;
+    let m = 0;
+    if (x < -0.3) m |= B.L; if (x > 0.3) m |= B.R; if (y < -0.35) m |= B.U; if (y > 0.35) m |= B.D;
+    const c = v => Math.max(-1, Math.min(1, v)) * 34;
+    nub.style.transform = `translate(${c(x)}px, ${c(y)}px)`;
+    touchMask = (touchMask & ~15) | m; refresh();
+  };
+  const stop = e => { if (e.pointerId !== id) return; id = null; nub.style.transform = ''; touchMask &= ~15; refresh(); };
+  pad.addEventListener('pointerdown', e => { id = e.pointerId; pad.setPointerCapture(id); steer(e); });
+  pad.addEventListener('pointermove', e => { if (e.pointerId === id) steer(e); });
+  pad.addEventListener('pointerup', stop); pad.addEventListener('pointercancel', stop);
+  for (const b of document.querySelectorAll('[data-bit]')) {
+    const bit = B[b.dataset.bit];
+    b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); touchMask |= bit; refresh(); });
+    for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => { touchMask &= ~bit; refresh(); });
+  }
+}
+
+// ---------- lobby ----------
+const myName = () => cleanName($('name').value);
+const freeSlot = () => { for (let i = 0; i < MAX_PLAYERS; i++) if (!G.roster.some(p => p.slot === i)) return i; return -1; };
+const seat = (name, bot) => {
+  const slot = freeSlot();
+  if (slot < 0) return -1;
+  const kind = PLAYABLE.find(k => !G.roster.some(p => p.kind === k)) || PLAYABLE[slot % PLAYABLE.length];
+  const red = G.roster.filter(p => p.team === 1).length, blue = G.roster.length - red;
+  G.roster.push({ slot, name, kind, team: red <= blue ? 1 : 2, bot });
+  G.roster.sort((a, b) => a.slot - b.slot);
+  return slot;
+};
+function share() {
+  if (G.role !== 'host') return;
+  G.host?.send({ k: 'room', roster: G.roster, mode: G.mode, stage: G.stage, playing: G.playing });
+  drawLobby();
+}
+function pick(slot, kind, team) {
+  const p = G.roster.find(q => q.slot === slot);
+  if (!p || G.playing) return;
+  if (kind) p.kind = kind;
+  if (team) p.team = team;
+  share();
+}
+const choose = (kind, team) => { audio.play('jump'); if (G.role === 'host') pick(G.me, kind, team); else G.guest.send({ k: 'pick', kind, team }); };
+
+function portrait(kind, size = 92) {
+  const cv = el('canvas'); cv.width = cv.height = size * 2; cv.style.width = cv.style.height = size + 'px';
+  const c = cv.getContext('2d'); c.translate(size * 0.92, size * 1.78); c.scale(size / 66, size / 66);
+  drawFighter(c, { kind, st: 'idle', mv: '', t: 0, face: 1 });
+  return cv;
+}
+
+function drawLobby() {
+  if (G.playing) return;
+  const host = G.role === 'host', me = G.roster.find(p => p.slot === G.me);
+  $('roster').replaceChildren(...G.roster.map(p => {
+    const li = el('li', p.slot === G.me ? 'me' : '');
+    li.style.setProperty('--c', G.mode === 'team' ? TEAM[p.team] : slotColor(p.slot));
+    li.append(portrait(p.kind, 40), el('strong', '', p.name), el('span', '', p.bot ? '電腦' : p.slot === 0 ? '房主' : '玩家'));
+    if (host && p.bot) {
+      if (G.mode === 'team') { const t = el('button', 'small', '換隊'); t.onclick = () => pick(p.slot, undefined, 3 - p.team); li.append(t); }
+      const x = el('button', 'small', '移除'); x.onclick = () => { G.roster = G.roster.filter(q => q !== p); share(); }; li.append(x);
+    }
+    return li;
+  }));
+  $('fighters').replaceChildren(...PLAYABLE.map(k => {
+    const f = FIGHTERS[k], b = el('button', 'fighter');
+    b.style.setProperty('--c', f.color); b.setAttribute('aria-pressed', String(me?.kind === k));
+    b.append(portrait(k), el('strong', '', f.name), el('span', '', f.dish)); b.onclick = () => choose(k); return b;
+  }));
+  if (me) {
+    const f = FIGHTERS[me.kind];
+    $('skills').textContent = `${f.name}　體力 ${f.hp}　U：${f.s1.name}（香氣 ${f.s1.cost}）　I：${f.s2.name}（香氣 ${f.s2.cost}）`;
+  }
+  const options = (box, list, now, set) => $(box).replaceChildren(...list.map(([v, label]) => {
+    const b = el('button', 'chip', label); b.disabled = !host; b.setAttribute('aria-pressed', String(v === now)); b.onclick = () => { set(v); share(); }; return b;
+  }));
+  options('modes', Object.entries(MODES).map(([k, m]) => [k, m.name]), G.mode, v => { G.mode = v; });
+  options('stages', STAGES.map((s, i) => [i, s.name]), G.stage, v => { G.stage = v; });
+  $('modeHint').textContent = MODES[G.mode].hint;
+  $('teamPick').hidden = G.mode !== 'team';
+  $('addBot').hidden = $('start').hidden = !host;
+  $('addBot').disabled = G.roster.length >= MAX_PLAYERS;
+  const sides = new Set(G.roster.map(p => (G.mode === 'team' ? p.team : p.slot))).size;
+  const ready = G.mode === 'coop' || sides > 1;
+  $('start').disabled = !ready;
+  $('lobbyNote').textContent = !host ? '等待房主開打。' : ready ? '' : G.mode === 'team' ? '兩隊都要有人才能開打。' : '至少要兩位鬥士，可以加入電腦對手。';
+}
+
+function leave(message = '') {
+  G.host?.close(); G.guest?.close();
+  Object.assign(G, { role: null, host: null, guest: null, roster: [], playing: false, sim: null, views: [] });
+  audio.stopMusic(); letGo(); show('menu'); $('menuNote').textContent = message;
+  history.replaceState(null, '', location.pathname);
+}
+
+async function busy(button, label, work) {
+  const old = button.textContent; button.disabled = true; button.textContent = label; $('menuNote').textContent = '';
+  try { await work(); } catch (e) { G.host = G.guest = G.role = null; $('menuNote').textContent = e.message; } finally { button.disabled = false; button.textContent = old; }
+}
+function enterLobby(code) {
+  localStorage.setItem('nmr-name', $('name').value.trim());
+  $('roomBox').hidden = !code; $('code').textContent = code || ''; $('ping').textContent = '';
+  show('lobby'); drawLobby();
+}
+function hostLocal() {
+  Object.assign(G, { role: 'host', me: 0, roster: [] });
+  seat(myName(), false);
+}
+
+$('solo').onclick = () => { audio.unlock(); hostLocal(); seat('電腦一號', true); seat('電腦二號', true); enterLobby(''); };
+$('create').onclick = () => { audio.unlock(); busy($('create'), '開房中…', async () => {
+  const host = new Host({
+    join: name => (G.playing ? -1 : seat(name, false)),
+    change: share, pick,
+    leave: slot => {
+      const p = G.roster.find(q => q.slot === slot);
+      if (G.playing && p) { // a computer takes over until the round ends
+        p.bot = true; p.gone = true;
+        const f = G.sim.fighters.find(q => q.slot === slot); if (f) f.bot = true;
+      } else { G.roster = G.roster.filter(q => q.slot !== slot); share(); }
+    },
+  });
+  const code = await host.open();
+  G.host = host; hostLocal(); enterLobby(code);
+  history.replaceState(null, '', '?room=' + code);
+}); };
+$('joinForm').onsubmit = e => {
+  e.preventDefault(); audio.unlock();
+  const code = cleanCode($('joinCode').value);
+  if (code.length !== 5) { $('menuNote').textContent = '房號是 5 個英文或數字。'; return; }
+  busy($('join'), '連線中…', async () => {
+    const guest = new Guest({
+      room: d => {
+        Object.assign(G, { roster: d.roster, mode: d.mode, stage: d.stage });
+        if (d.playing && !G.playing) begin(); else if (!d.playing && G.playing) backToLobby(); else drawLobby();
+      },
+      snap: (s, ev) => {
+        if (!G.playing) return;
+        ev.forEach(happen);
+        const v = unpack(s), off = v.t - performance.now() * 0.06;
+        // Follow the freshest snapshots quickly, drift back slowly.
+        G.offset = G.offset === null || Math.abs(off - G.offset) > 60 ? off : G.offset + (off - G.offset) * (off > G.offset ? 0.3 : 0.02);
+        G.views.push(v); if (G.views.length > 30) G.views.shift();
+      },
+      ping: ms => { $('ping').textContent = `延遲 ${ms} 毫秒`; },
+      lost: () => leave('和房主的連線中斷了。'),
+    });
+    G.guest = guest; G.role = 'guest';
+    G.me = await guest.join(code, myName());
+    enterLobby(code);
+  });
+};
+$('leave').onclick = () => leave();
+$('quit').onclick = () => (G.role === 'host' ? endRound() : leave());
+$('again').onclick = () => endRound();
+$('addBot').onclick = () => { const n = G.roster.filter(p => p.bot).length; seat('電腦' + '一二三四五六'[n] + '號', true); share(); };
+$('red').onclick = () => choose(undefined, 1);
+$('blue').onclick = () => choose(undefined, 2);
+$('start').onclick = () => startRound();
+$('copy').onclick = async () => {
+  const url = `${location.origin}${location.pathname}?room=${G.host?.code || $('code').textContent}`;
+  try { await navigator.clipboard.writeText(url); $('copy').textContent = '已複製'; } catch { prompt('複製這個連結給朋友：', url); }
+  setTimeout(() => { $('copy').textContent = '複製邀請連結'; }, 1500);
+};
+$('mute').onclick = () => { audio.unlock(); $('mute').textContent = audio.toggleMute() ? '開啟聲音' : '關閉聲音'; };
+$('mute').textContent = audio.isMuted() ? '開啟聲音' : '關閉聲音';
+
+// ---------- rounds ----------
+function begin() {
+  Object.assign(G, { playing: true, views: [], offset: null, shownOver: false });
+  held = pressed = 0; if (G.guest) G.guest.last = -1;
+  renderer.reset(); $('result').hidden = true; $('quit').textContent = G.role === 'host' ? '結束這局' : '離開房間';
+  show('arena'); audio.startMusic();
+}
+function startRound() {
+  G.sim = new Sim({ mode: G.mode, stage: G.stage, players: G.roster, seed: crypto.getRandomValues(new Uint32Array(1))[0] });
+  G.events = []; begin(); share();
+}
+function endRound() {
+  G.sim = null; G.roster = G.roster.filter(p => !p.gone); backToLobby(); share();
+}
+function backToLobby() { G.playing = false; audio.stopMusic(); letGo(); show('lobby'); drawLobby(); }
+
+function happen(ev) { if (!Array.isArray(ev)) return; renderer.event(ev); audio.play(ev[0]); }
+
+function announce(view) {
+  if (G.shownOver) return;
+  G.shownOver = true;
+  let text;
+  if (view.mode === 'coop') text = view.winner === 0 ? '守攤成功！' : '攤位失守了';
+  else if (view.winner < 0) text = '平手！';
+  else if (view.mode === 'team') text = view.winner === 1 ? '紅隊獲勝！' : '藍隊獲勝！';
+  else text = `${G.roster.find(p => p.slot === view.winner - 1)?.name ?? ''} 獲勝！`;
+  $('resultText').textContent = text;
+  $('resultList').replaceChildren(...view.fighters.filter(f => f.slot >= 0).sort((a, b) => b.kos - a.kos)
+    .map(f => el('li', '', `${G.roster.find(p => p.slot === f.slot)?.name ?? ''}　擊倒 ${f.kos}`)));
+  $('again').hidden = G.role !== 'host'; $('resultWait').hidden = G.role === 'host';
+  $('result').hidden = false;
+}
+
+// The host clock runs in a worker: page timers slow to a crawl in a background
+// tab, which would freeze the match for everyone.
+let last = performance.now(), debt = 0;
+function tick() {
+  const now = performance.now(), dt = Math.min(now - last, 250); last = now;
+  if (!G.sim || !G.playing) { debt = 0; return; }
+  debt += dt * 0.06;
+  while (debt >= 1) {
+    debt--;
+    const inputs = { [G.me]: { h: held, p: pressed } }; pressed = 0;
+    for (const p of G.roster) if (!p.bot && p.slot !== G.me) inputs[p.slot] = G.host?.take(p.slot);
+    G.sim.step(inputs);
+    for (const ev of G.sim.events) { happen(ev); G.events.push(ev); }
+    G.sim.events = [];
+    if (G.sim.t % 2 === 0 && G.host) { G.host.sendSnap({ k: 'snap', s: G.sim.pack(), e: G.events }); G.events = []; }
+  }
+}
+const clock = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),8)'], { type: 'text/javascript' })));
+clock.onmessage = tick;
+
+function currentView() {
+  if (G.sim) return unpack(G.sim.pack());
+  const v = G.views;
+  if (!v.length) return null;
+  const t = performance.now() * 0.06 + G.offset - 5; // ~80 ms behind, to hide jitter
+  for (let i = v.length - 1; i > 0; i--) if (v[i - 1].t <= t) return blend(v[i - 1], v[i], Math.max(0, Math.min(1, (t - v[i - 1].t) / (v[i].t - v[i - 1].t || 1))));
+  return v[0];
+}
+function frame() {
+  requestAnimationFrame(frame);
+  if (!G.playing) return;
+  const view = currentView();
+  if (!view) return;
+  renderer.draw(view, G.me, Object.fromEntries(G.roster.map(p => [p.slot, p.name])));
+  if (view.over) announce(view);
+}
+
+$('name').value = localStorage.getItem('nmr-name') || '';
+const invited = cleanCode(new URLSearchParams(location.search).get('room'));
+if (invited) { $('joinCode').value = invited; $('menuNote').textContent = '朋友邀請你加入。輸入暱稱後按「加入房間」。'; }
+setupTouch();
+loadArt().finally(() => {
+  $('parade').replaceChildren(...PLAYABLE.map(k => portrait(k, 104)));
+  show('menu'); requestAnimationFrame(frame);
+});
