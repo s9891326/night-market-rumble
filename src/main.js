@@ -310,5 +310,6 @@ if (invited) { $('joinCode').value = invited; $('menuNote').textContent = 'æœ‹å
 setupTouch();
 loadArt().finally(() => {
   $('parade').replaceChildren(...PLAYABLE.map(k => portrait(k, 104)));
-  show('menu'); requestAnimationFrame(frame);
+  if (G.role) drawLobby(); // already past the menu: just refresh the pictures
+  requestAnimationFrame(frame);
 });
