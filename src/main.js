@@ -80,7 +80,7 @@ const choose = (kind, team) => { audio.play('jump'); if (G.role === 'host') pick
 
 function portrait(kind, size = 92) {
   const cv = el('canvas'); cv.width = cv.height = size * 2; cv.style.width = cv.style.height = size + 'px';
-  const c = cv.getContext('2d'); c.translate(size * 0.92, size * 1.78); c.scale(size / 66, size / 66);
+  const c = cv.getContext('2d'); c.translate(size, size * 1.88); c.scale(size / 72, size / 72);
   drawFighter(c, { kind, st: 'idle', mv: '', t: 0, face: 1 });
   return cv;
 }

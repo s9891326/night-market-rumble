@@ -8,12 +8,12 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const STYLE = 'Style: original chunky sticker cartoon, thick dark navy outline, flat colours with one cel-shade tone, warm lantern-light highlights. All designs must be original; do not imitate any existing game or character.';
 const FIGHTERS = {
-  boba: 'a walking bubble milk tea cup: plastic cup body with milk tea and dark tapioca pearls, domed lid, thick teal straw like a topknot, teal boxing wraps and sneakers',
-  tofu: 'a walking cube of golden fried stinky tofu with a wig of pickled cabbage and carrot shreds, orange gloves and shoes',
-  sausage: 'a tall grilled Taiwanese sausage hugged by a white sticky-rice bun like a jacket, green garlic-leaf belt, cream gloves and shoes',
-  cutlet: 'a huge broad-shouldered crispy fried chicken cutlet with a craggy golden crust, standing in a white paper bag with a red stripe like shorts, red gloves and shoes',
-  mango: 'a blue ceramic bowl of fluffy shaved ice with mango cubes on top like a crown, blue mittens and boots',
-  scallion: 'a round flaky scallion pancake with a sprout of green scallions for hair, green gloves and shoes',
+  boba: 'a cute chibi girl fighter themed on bubble tea: brown hair with two glossy tapioca-pearl buns, teal bomber jacket, dark skirt dotted with pearls, giant striped straw on her back',
+  tofu: 'a sleepy chibi street-cook boy themed on stinky tofu: rounded cabbage-leaf hood with a curly sprout, square golden-tofu quilted vest, purple sleeves, chilli charm, baggy trousers and clogs',
+  sausage: 'a tall smug chibi guy themed on sausage in sticky rice: glossy red sausage-shaped pompadour, white rice-textured jacket, garlic-leaf belt, pointed red shoes',
+  cutlet: 'a huge friendly chibi bruiser themed on fried chicken cutlet: crunchy golden crumb-textured hair and beard, paper-bag apron, red oven mitts, big boots',
+  mango: 'an elegant chibi girl themed on mango shaved ice: long frosty white-blue hair, mango-cube hair clips, snowy capelet, tiered blue and gold skirt',
+  scallion: 'a cheerful gap-toothed chibi kid themed on scallion pancake: leafy green ponytail, flaky pancake beret, golden top with green buttons, orange shoes',
   roach: 'a cheeky small brown cartoon cockroach thug standing upright with long antennae',
   rat: 'a scruffy grey cartoon sewer rat brawler with a pink tail and one torn ear',
   drum: 'a hulking dented olive-green oil drum monster with murky yellow oil dripping over its rim',

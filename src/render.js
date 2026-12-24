@@ -2,6 +2,7 @@
 // assets/manifest.json replace the matching fighter or stage when present.
 import { W, DEPTH } from './sim.js';
 import { KINDS, STAGES, moveOf } from './fighters.js';
+import { LOOKS, drawCharacter } from './characters.js';
 
 export const VW = 960, VH = 540;
 const FLOOR = 318;            // screen y of the back edge of the walkable area
@@ -89,51 +90,6 @@ function face(c, x, y, mood) {
 }
 
 const BODIES = {
-  boba(c, m) {
-    blob(c, '#1f8f8a', c2 => { c2.moveTo(4, -82); c2.lineTo(12, -108); c2.lineTo(19, -106); c2.lineTo(12, -80); c2.closePath(); });
-    blob(c, '#d9a878', poly([[-23, -76], [25, -76], [19, -16], [-17, -16]]));
-    c.fillStyle = '#4a2a22';
-    for (const [x, y] of [[-11, -22], [0, -21], [11, -22], [-6, -30], [6, -30], [15, -31], [-14, -32]]) { c.beginPath(); c.arc(x, y, 4.6, 0, 7); c.fill(); }
-    c.fillStyle = '#ffffff66'; c.fillRect(-18, -70, 5, 32);
-    blob(c, '#e9f6f3', c2 => c2.arc(1, -76, 25, Math.PI, 0));
-    face(c, 3, -55, m);
-  },
-  tofu(c, m) {
-    blob(c, '#c98a2b', rr(-25, -72, 50, 56, 7));
-    c.fillStyle = '#a86a1b'; for (const [x, y] of [[-17, -28], [15, -24], [-14, -62], [18, -40]]) c.fillRect(x, y, 5, 4);
-    blob(c, '#f3f0c8', c2 => { c2.moveTo(-27, -70); c2.quadraticCurveTo(-14, -96, 0, -82); c2.quadraticCurveTo(16, -98, 27, -70); c2.quadraticCurveTo(0, -62, -27, -70); });
-    c.strokeStyle = '#e2703a'; c.lineWidth = 3; c.beginPath(); c.moveTo(-12, -78); c.lineTo(-2, -74); c.moveTo(6, -80); c.lineTo(14, -74); c.stroke();
-    face(c, 3, -48, m);
-  },
-  sausage(c, m) {
-    blob(c, '#f4ead2', rr(-22, -62, 44, 48, 20));
-    blob(c, '#d2452f', rr(-14, -98, 31, 78, 15));
-    c.strokeStyle = '#8e2618'; c.lineWidth = 3; for (const y of [-88, -36, -27]) { c.beginPath(); c.moveTo(-9, y); c.lineTo(3, y - 4); c.stroke(); }
-    blob(c, '#57a04a', c2 => { c2.moveTo(-22, -42); c2.quadraticCurveTo(-26, -20, 0, -16); c2.quadraticCurveTo(26, -20, 22, -42); c2.quadraticCurveTo(0, -24, -22, -42); });
-    face(c, 0, -68, m);
-  },
-  cutlet(c, m) {
-    const pts = []; for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283, r = i % 2 ? 1 : 0.92; pts.push([Math.cos(a) * 35 * r, -54 + Math.sin(a) * 41 * r]); }
-    blob(c, '#e0982f', poly(pts));
-    c.fillStyle = '#b86f18'; for (const [x, y] of [[-20, -66], [-15, -36], [22, -36], [-3, -84], [23, -70], [2, -24]]) { c.beginPath(); c.arc(x, y, 2.8, 0, 7); c.fill(); }
-    blob(c, '#fbf6e9', poly([[-32, -36], [31, -36], [23, -14], [-23, -14]]));
-    c.fillStyle = '#d2452f'; c.fillRect(-26, -29, 52, 5);
-    face(c, 4, -62, m);
-  },
-  mango(c, m) {
-    blob(c, '#f7fbff', c2 => { c2.moveTo(-28, -44); c2.quadraticCurveTo(-24, -92, 0, -96); c2.quadraticCurveTo(26, -92, 28, -44); c2.closePath(); });
-    for (const [x, y] of [[-16, -72], [0, -88], [14, -76]]) blob(c, '#ffb81c', rr(x - 7, y - 6, 14, 13, 3), 2.5);
-    blob(c, '#4a90c8', c2 => { c2.moveTo(-31, -46); c2.lineTo(31, -46); c2.quadraticCurveTo(26, -14, 0, -14); c2.quadraticCurveTo(-26, -14, -31, -46); });
-    c.fillStyle = '#bfe3f5'; c.fillRect(-26, -40, 52, 4);
-    face(c, 3, -56, m);
-  },
-  scallion(c, m) {
-    for (const [a, b] of [[-14, -104], [0, -112], [13, -102]]) blob(c, '#5c9e3a', c2 => { c2.moveTo(-6, -80); c2.quadraticCurveTo(a - 6, -96, a, b); c2.quadraticCurveTo(a + 4, -92, 7, -80); }, 3);
-    blob(c, '#ecc777', oval(0, -50, 32, 35));
-    c.strokeStyle = '#c99335'; c.lineWidth = 3; c.beginPath(); c.arc(0, -50, 25, 0.6, 5); c.stroke();
-    c.fillStyle = '#5c9e3a'; for (const [x, y] of [[-20, -56], [-14, -34], [18, -30], [20, -62], [-8, -74]]) c.fillRect(x, y, 6, 4);
-    face(c, 3, -52, m);
-  },
   roach(c, m) {
     c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.moveTo(8, -76); c.quadraticCurveTo(20, -104, 38, -98); c.moveTo(2, -76); c.quadraticCurveTo(4, -106, 20, -112); c.stroke();
     blob(c, '#7a4a2c', oval(-2, -44, 23, 34));
@@ -157,8 +113,7 @@ const BODIES = {
     face(c, 4, -50, m === 'calm' ? 'fierce' : m);
   },
 };
-const LIMBS = { boba: ['#d9a878', '#2aa7a0'], tofu: ['#c98a2b', '#e2703a'], sausage: ['#d2452f', '#f4ead2'], cutlet: ['#e0982f', '#d2452f'],
-  mango: ['#ffb81c', '#4a90c8'], scallion: ['#ecc777', '#5c9e3a'], roach: ['#7a4a2c', '#52301b'], rat: ['#737a86', '#d99a9a'], drum: ['#39442b', '#8a7a22'] };
+const LIMBS = { roach: ['#7a4a2c', '#52301b'], rat: ['#737a86', '#d99a9a'], drum: ['#39442b', '#8a7a22'] };
 
 export function drawFighter(c, f) {
   const p = poseOf(f), k = KINDS[f.kind], size = k.size || 1, img = art.fighters[f.kind];
@@ -172,6 +127,7 @@ export function drawFighter(c, f) {
     c.drawImage(img, (p.cell % 3) * cw, Math.floor(p.cell / 3) * ch, cw, ch, -w / 2, -h + 8 + p.bob, w, h);
   } else {
     if (p.spin) { const cy = f.st === 'ko' || f.st === 'down' ? 0 : -48; c.translate(0, cy); c.rotate(p.spin); c.translate(0, cy === 0 ? 0 : 48); }
+    if (LOOKS[f.kind]) { drawCharacter(c, f.kind, p, f.t); c.restore(); return; }
     const [skin, glove] = LIMBS[f.kind];
     limb(c, -4, -44, p.ab[0], p.ab[1], skin, glove, 8);
     limb(c, -9, -18, p.lb[0], p.lb[1] - 5, skin, glove, 8);
@@ -183,6 +139,16 @@ export function drawFighter(c, f) {
     limb(c, 8, -42, p.af[0], p.af[1] + p.bob, skin, glove, 9.5);
   }
   c.restore();
+}
+
+// Fighters are detailed, so the still pictures in the status bar are drawn once.
+const icons = {};
+function icon(kind) {
+  if (icons[kind]) return icons[kind];
+  const cv = document.createElement('canvas'); cv.width = 180; cv.height = 180;
+  const c = cv.getContext('2d'); c.translate(90, 165); c.scale(1.2, 1.2);
+  drawFighter(c, { kind, st: 'idle', mv: '', t: 0, face: 1 });
+  return (icons[kind] = cv);
 }
 
 // ---------- stages ----------
@@ -366,7 +332,7 @@ export class Renderer {
       c.globalAlpha = f.st === 'ko' ? 0.45 : 0.92;
       blob(c, f.slot === me ? '#33406b' : INK, rr(x, y, w - 6, 44, 8), 0);
       c.fillStyle = view.mode === 'team' ? TEAM[f.team] : slotColor(f.slot); c.fillRect(x, y + 6, 4, 32);
-      c.save(); c.translate(x + 24, y + 39); c.scale(0.36, 0.36); drawFighter(c, { kind: f.kind, st: 'idle', mv: '', t: 0, face: 1 }); c.restore();
+      c.drawImage(icon(f.kind), x - 3, y - 9, 54, 54);
       c.font = '700 13px "Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'left'; c.fillStyle = '#fff6dc';
       c.save(); c.beginPath(); c.rect(x + 42, y, bar - 26, 20); c.clip(); c.fillText(names[f.slot] || '', x + 42, y + 15); c.restore();
       c.textAlign = 'right'; c.fillText(f.st === 'ko' ? 'KO' : String(f.hp), x + 42 + bar, y + 15);
