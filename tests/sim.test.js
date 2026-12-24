@@ -88,6 +88,19 @@ test('ice freezes, soda heals, stools can be thrown', () => {
   assert.ok(q2.hp < q2.maxHp);
 });
 
+test('a press just before recovery ends still comes out, an old one does not', () => {
+  const after = early => {
+    const [s, p] = duel('boba', 'tofu', 400);
+    press(s, 0, B.S2); // 34 ticks long
+    idle(s, 34 - early); press(s, 0, B.J);
+    let jumped = false;
+    for (let i = 0; i < 45; i++) { s.step({}); jumped ||= p.st === 'air'; }
+    return jumped;
+  };
+  assert.equal(after(6), true);
+  assert.equal(after(25), false);
+});
+
 test('teammates cannot hurt each other', () => {
   const s = new Sim({ mode: 'team', players: [{ slot: 0, kind: 'boba', team: 1 }, { slot: 1, kind: 'tofu', team: 1 }, { slot: 2, kind: 'mango', team: 2 }] });
   const [p, q] = s.fighters;

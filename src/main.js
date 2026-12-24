@@ -1,5 +1,5 @@
-import { Sim, B, unpack, blend } from './sim.js';
-import { FIGHTERS, PLAYABLE, STAGES, MODES } from './fighters.js';
+import { Sim, B, W, DEPTH, unpack, blend } from './sim.js';
+import { FIGHTERS, KINDS, PLAYABLE, STAGES, MODES } from './fighters.js';
 import { Renderer, drawFighter, loadArt, slotColor, TEAM } from './render.js';
 import { Host, Guest, cleanName, cleanCode, MAX_PLAYERS } from './net.js';
 import * as audio from './audio.js';
@@ -174,6 +174,7 @@ $('joinForm').onsubmit = e => {
         if (!G.playing) return;
         ev.forEach(happen);
         const v = unpack(s), off = v.t - performance.now() * 0.06;
+        if (G.offset !== null) G.jitter = Math.max(G.offset - off, G.jitter * 0.985);
         // Follow the freshest snapshots quickly, drift back slowly.
         G.offset = G.offset === null || Math.abs(off - G.offset) > 60 ? off : G.offset + (off - G.offset) * (off > G.offset ? 0.3 : 0.02);
         G.views.push(v); if (G.views.length > 30) G.views.shift();
@@ -203,7 +204,7 @@ $('mute').textContent = audio.isMuted() ? '開啟聲音' : '關閉聲音';
 
 // ---------- rounds ----------
 function begin() {
-  Object.assign(G, { playing: true, views: [], offset: null, shownOver: false });
+  Object.assign(G, { playing: true, views: [], offset: null, jitter: 2, mine: null, prev: null, cur: null, shownOver: false });
   held = pressed = 0; if (G.guest) G.guest.last = -1;
   renderer.reset(); $('result').hidden = true; $('quit').textContent = G.role === 'host' ? '結束這局' : '離開房間';
   show('arena'); audio.startMusic();
@@ -246,6 +247,7 @@ function tick() {
     const inputs = { [G.me]: { h: held, p: pressed } }; pressed = 0;
     for (const p of G.roster) if (!p.bot && p.slot !== G.me) inputs[p.slot] = G.host?.take(p.slot);
     G.sim.step(inputs);
+    G.prev = G.cur; G.cur = unpack(G.sim.pack());
     for (const ev of G.sim.events) { happen(ev); G.events.push(ev); }
     G.sim.events = [];
     if (G.sim.t % 2 === 0 && G.host) { G.host.sendSnap({ k: 'snap', s: G.sim.pack(), e: G.events }); G.events = []; }
@@ -254,19 +256,50 @@ function tick() {
 const clock = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),8)'], { type: 'text/javascript' })));
 clock.onmessage = tick;
 
+// Move a guest's own fighter the moment a key is pressed, then ease it onto the
+// position the host reports. Attacks and hits always come from the host.
+let mineAt = 0;
+function predict(view) {
+  const now = performance.now(), dt = Math.min(6, (now - mineAt) * 0.06); mineAt = now;
+  const real = G.views[G.views.length - 1].fighters.find(f => f.slot === G.me);
+  if (!real) return view;
+  const m = G.mine ??= { x: real.x, y: real.y, z: real.z, t: 0, face: real.face };
+  const free = !view.over && !real.frozen && ['idle', 'walk', 'run'].includes(real.st);
+  const dx = free && !(held & B.G) ? !!(held & B.R) - !!(held & B.L) : 0;
+  const dz = free && !(held & B.G) ? !!(held & B.D) - !!(held & B.U) : 0;
+  const run = real.st === 'run' && dx === real.face, speed = KINDS[real.kind].speed;
+  m.x += dx * speed * (run ? 1.85 : 1) * dt; m.z += dz * speed * 0.68 * dt;
+  const pull = Math.abs(real.x - m.x) > 160 ? 1 : 1 - (dx || dz ? 0.95 : free ? 0.88 : 0.65) ** dt;
+  m.x = Math.max(25, Math.min(W - 25, m.x + (real.x - m.x) * pull));
+  m.z = Math.max(0, Math.min(DEPTH, m.z + (real.z - m.z) * pull));
+  m.y = real.y > 0 ? m.y + (real.y - m.y) * (1 - 0.5 ** dt) : Math.max(0, m.y - 9 * dt);
+  m.t = dx || dz ? m.t + dt : 0;
+  const shown = { ...real, x: m.x, y: m.y, z: m.z };
+  if (free) {
+    shown.st = run ? 'run' : dx || dz ? 'walk' : 'idle';
+    shown.t = dx || dz ? m.t : real.t;
+    if (dx) shown.face = dx;
+  }
+  return { ...view, fighters: view.fighters.map(f => (f.slot === G.me ? shown : f)) };
+}
+
 function currentView() {
-  if (G.sim) return unpack(G.sim.pack());
+  if (G.sim) {
+    tick(); // catch up right before drawing instead of waiting for the worker
+    return G.prev ? blend(G.prev, G.cur, Math.min(1, debt)) : G.cur;
+  }
   const v = G.views;
   if (!v.length) return null;
-  const t = performance.now() * 0.06 + G.offset - 5; // ~80 ms behind, to hide jitter
+  const t = performance.now() * 0.06 + G.offset - Math.max(3, Math.min(12, 2.5 + G.jitter)); // stay just far enough behind to hide jitter
   for (let i = v.length - 1; i > 0; i--) if (v[i - 1].t <= t) return blend(v[i - 1], v[i], Math.max(0, Math.min(1, (t - v[i - 1].t) / (v[i].t - v[i - 1].t || 1))));
   return v[0];
 }
 function frame() {
   requestAnimationFrame(frame);
   if (!G.playing) return;
-  const view = currentView();
+  let view = currentView();
   if (!view) return;
+  if (G.role === 'guest') view = predict(view);
   renderer.draw(view, G.me, Object.fromEntries(G.roster.map(p => [p.slot, p.name])));
   if (view.over) announce(view);
 }

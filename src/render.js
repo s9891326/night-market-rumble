@@ -288,6 +288,9 @@ export class Renderer {
 
   draw(view, me, names) {
     const { cv, c } = this;
+    // Effects and camera advance by elapsed time, so they match on any display.
+    const now = performance.now(), dt = Math.min(6, (now - (this.at ?? now)) * 0.06);
+    this.at = now;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const bw = Math.round(cv.clientWidth * dpr), bh = Math.round(cv.clientHeight * dpr);
     if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
@@ -296,8 +299,8 @@ export class Renderer {
     const mine = living.find(f => f.slot === me);
     const focus = mine ? mine.x + mine.face * 60 : living.length ? living.reduce((s, f) => s + f.x, 0) / living.length : W / 2;
     const goal = Math.max(0, Math.min(W - VW, focus - VW / 2));
-    this.cam = this.cam === null ? goal : this.cam + (goal - this.cam) * 0.09;
-    this.shake *= 0.85;
+    this.cam = this.cam === null ? goal : this.cam + (goal - this.cam) * (1 - 0.91 ** dt);
+    this.shake *= 0.85 ** dt;
     const cam = this.cam, sx = Math.sin(view.t * 2.1) * this.shake, sy = Math.cos(view.t * 2.7) * this.shake * 0.6;
     c.save();
     c.translate(sx, sy);
@@ -337,7 +340,7 @@ export class Renderer {
       }
     });
     for (const p of this.fx) at(p, () => this.effect(p));
-    this.fx = this.fx.filter(p => ++p.age < p.life);
+    this.fx = this.fx.filter(p => (p.age += dt) < p.life);
     lanterns(c, cam, view.t);
     c.restore();
     this.hud(view, names, me);

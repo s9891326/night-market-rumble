@@ -7,6 +7,7 @@ export const B = { L: 1, R: 2, U: 4, D: 8, A: 16, J: 32, G: 64, S1: 128, S2: 256
 export const ALL_BITS = 511;
 const GRAV = 0.55, MAX_MP = 100, GUARD = 60, PEST_TEAM = 99;
 const FREE = new Set(['idle', 'walk', 'run', 'guard']);
+const ACTIONS = B.A | B.J | B.S1 | B.S2, BUFFER = 10; // ticks an early press is remembered
 
 const WAVES = [
   { roach: 3 }, { roach: 3, rat: 1 }, { rat: 3 }, { roach: 4, rat: 2 }, { drum: 1, roach: 2 },
@@ -43,7 +44,7 @@ export class Sim {
     const f = { id: this.nextId++, kind, team, slot, bot, x, z, y: 0, vx: 0, vz: 0, vy: 0, face: 1,
       st: 'idle', mv: '', t: 0, hp: k.hp, maxHp: k.hp, mp: 50, guard: GUARD, frozen: 0, poison: 0,
       poisonBy: 0, armor: 0, inv: 60, held: 0, chain: 0, chainT: 0, tapDir: 0, tapT: 0, hits: {},
-      kos: 0, ai: { wait: 0, mask: 0, skill: 60 } };
+      buf: 0, bufT: 0, kos: 0, ai: { wait: 0, mask: 0, skill: 60 } };
     this.fighters.push(f);
     return f;
   }
@@ -97,6 +98,7 @@ export class Sim {
     if (f.armor > 0) f.armor--;
     if (f.chainT > 0 && --f.chainT === 0) f.chain = 0;
     if (f.tapT > 0) f.tapT--;
+    if (p & ACTIONS) { f.buf = p & ACTIONS; f.bufT = BUFFER; } else if (f.bufT > 0) f.bufT--;
     if (f.st === 'ko') return;
     if (f.st !== 'guard') f.guard = Math.min(GUARD, f.guard + 0.25);
     f.mp = Math.min(MAX_MP, f.mp + 0.13);
@@ -109,6 +111,7 @@ export class Sim {
     const speed = KINDS[f.kind].speed;
 
     if (FREE.has(f.st)) {
+      if (f.bufT > 0) { p |= f.buf; f.bufT = 0; }
       const tap = p & B.R ? 1 : p & B.L ? -1 : 0;
       let run = f.st === 'run' && dx === f.face;
       if (tap) { run = f.tapT > 0 && f.tapDir === tap; f.tapDir = tap; f.tapT = 16; }
@@ -137,6 +140,7 @@ export class Sim {
       f.vz = dz * speed * 0.68;
     } else if (f.st === 'air') {
       if (p & B.A) {
+        f.bufT = 0;
         if (f.held) this.throwItem(f); else this.start(f, 'air');
       }
     } else if (f.st === 'atk') {
@@ -160,7 +164,7 @@ export class Sim {
     if (f.mv === 'toss' && f.t === 7) this.throwItem(f);
     if (m.shots?.includes(f.t)) this.release(f, m);
     // Pressing attack late in a jab flows into the next one.
-    if (/^a[12]$/.test(f.mv) && p & B.A) f.queued = true;
+    if (/^a[12]$/.test(f.mv) && p & B.A) { f.queued = true; f.bufT = 0; }
     if (f.t < m.len) return;
     const queued = f.queued; f.queued = false;
     if (f.y > 0) { this.set(f, 'air'); return; }
