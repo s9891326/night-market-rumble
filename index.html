@@ -6,22 +6,23 @@
 <title>夜市大亂鬥</title>
 <meta name="description" content="最多六人連線的夜市小吃亂鬥遊戲，打開瀏覽器就能玩。">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><ellipse cx='16' cy='17' rx='12' ry='11' fill='%23e4553d' stroke='%231b2238' stroke-width='3'/><path d='M12 4h8M12 30h8' stroke='%231b2238' stroke-width='4'/></svg>">
+<link rel="preload" href="assets/fonts/huninn-subset.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-screen="menu">
+<canvas id="scene" aria-hidden="true"></canvas>
+
 <main id="menu" class="screen">
   <h1>夜市大亂鬥</h1>
-  <p class="lead">打烊之後，夜市高手們開始搶攤位。最多六人連線，開房後把連結傳給朋友就能打。</p>
-  <div id="parade" aria-hidden="true"></div>
-  <div class="counter">
-    <label for="name">暱稱</label>
-    <input id="name" maxlength="10" autocomplete="nickname" placeholder="客人">
-    <div class="row">
+  <div class="slip" id="counter">
+    <p class="lead">打烊之後，夜市高手們開始搶攤位。最多六人一起玩，把房間連結傳給朋友就能加入。</p>
+    <label class="line" for="name"><span>暱稱</span><input id="name" maxlength="10" autocomplete="nickname" placeholder="客人"></label>
+    <div class="line pair">
       <button id="create" class="primary">開房間</button>
       <button id="solo">單人練習</button>
     </div>
-    <form id="joinForm" class="row">
-      <input id="joinCode" aria-label="房號" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="房號">
+    <form id="joinForm" class="line pair">
+      <input id="joinCode" aria-label="房號" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="朋友給的房號">
       <button id="join">加入房間</button>
     </form>
     <p id="menuNote" class="note" role="status"></p>
@@ -29,50 +30,51 @@
 </main>
 
 <main id="lobby" class="screen" hidden>
-  <header>
-    <h2>選鬥士</h2>
-    <div id="roomBox" hidden>房號 <b id="code"></b> <button id="copy" class="small">複製邀請連結</button> <span id="ping"></span></div>
-    <button id="leave" class="small">離開</button>
-  </header>
-  <div class="columns">
-    <section>
-      <div id="fighters"></div>
-      <div id="skills"></div>
-      <div id="pveBox">
-      <div id="diffBox"><h3>難度</h3><div id="diffs" class="chips"></div><p id="diffHint" class="note"></p></div>
-      <div id="questBox"><h3>關卡</h3><div id="levels"></div><p id="levelName"></p></div>
+  <section id="fighterSide" aria-label="選鬥士">
+    <div id="spotlight">
+      <canvas id="hero" aria-hidden="true"></canvas>
+      <div id="heroInfo">
+        <h2 id="heroName"></h2>
+        <p id="heroDish"></p>
+        <div id="skills"></div>
       </div>
-    </section>
-    <section class="side">
-      <ul id="roster"></ul>
-      <button id="addBot" class="small">加入電腦對手</button>
-      <div id="teamPick" class="row"><button id="red" class="small">我要紅隊</button><button id="blue" class="small">我要藍隊</button></div>
-      <h3>玩法</h3><div id="modes" class="chips"></div><p id="modeHint" class="note"></p>
-      <div id="stageBoxPick"><h3>場地</h3><div id="stages" class="chips"></div></div>
+    </div>
+    <div id="fighters" role="group" aria-label="鬥士"></div>
+    <div id="seats"><ul id="roster" aria-label="房間裡的人"></ul><div id="empties"></div></div>
+    <p class="keys"><kbd>WASD</kbd> 或 <kbd>方向鍵</kbd> 移動，連按兩下奔跑　<kbd>J</kbd> 攻擊、撿東西　<kbd>K</kbd> 跳　<kbd>L</kbd> 防禦　<kbd>Esc</kbd> 暫停</p>
+  </section>
+
+  <section class="slip" id="order" aria-label="這一局的設定">
+    <div id="roomBox" class="line" hidden><h3>房號</h3><div><b id="code"></b><button id="copy" class="small">複製邀請連結</button><span id="ping"></span></div></div>
+    <div class="line"><h3>玩法</h3><div><div id="modes" class="picks"></div><p id="modeHint" class="note"></p></div></div>
+    <div id="teamPick" class="line"><h3>隊伍</h3><div class="picks"><button id="red" class="pick">紅隊</button><button id="blue" class="pick">藍隊</button></div></div>
+    <div id="stageBoxPick" class="line"><h3>場地</h3><div id="stages" class="picks"></div></div>
+    <div id="diffBox" class="line"><h3>難度</h3><div><div id="diffs" class="picks"></div><p id="diffHint" class="note"></p></div></div>
+    <div id="questBox" class="line"><h3>關卡</h3><div><div id="levels"></div><p id="levelName"></p></div></div>
+    <div id="go">
       <button id="start" class="primary">開打</button>
       <p id="lobbyNote" class="note" role="status"></p>
-    </section>
-  </div>
-  <p class="keys"><kbd>WASD</kbd>／<kbd>方向鍵</kbd> 移動，連按兩下左右可奔跑　<kbd>J</kbd> 攻擊、撿東西　<kbd>K</kbd> 跳　<kbd>L</kbd> 防禦　<kbd>U</kbd> <kbd>I</kbd> <kbd>O</kbd> 絕招　<kbd>P</kbd> 大招（集滿香氣）　<kbd>Esc</kbd> 暫停</p>
+      <button id="leave" class="plain">離開房間</button>
+    </div>
+  </section>
 </main>
 
 <main id="arena" class="screen" hidden>
   <div id="stageBox">
     <canvas id="game" aria-label="對戰畫面"></canvas>
     <div id="corner"><button id="quit" class="small"></button><button id="pause" class="small">暫停</button></div>
-    <div id="paused" class="card" role="dialog" aria-labelledby="pausedTitle" hidden>
+    <div id="paused" class="slip card" role="dialog" aria-labelledby="pausedTitle" hidden>
       <h2 id="pausedTitle">暫停中</h2>
       <p id="pausedBy"></p>
       <button id="resume" class="primary">繼續</button>
     </div>
-    <div id="result" class="card" hidden>
+    <div id="result" class="slip card" role="dialog" aria-labelledby="resultText" hidden>
       <h2 id="resultText"></h2>
       <p id="stars" hidden></p>
-      <p id="starNote" hidden></p>
+      <p id="starNote" class="note" hidden></p>
       <ul id="resultList"></ul>
-      <button id="next" class="primary" hidden></button>
-      <button id="again">回到房間</button>
-      <p id="resultWait">等待房主回到房間。</p>
+      <div class="pair"><button id="next" class="primary" hidden></button><button id="again">回到房間</button></div>
+      <p id="resultWait">等待房主繼續。</p>
     </div>
   </div>
   <div id="touch" aria-hidden="true">

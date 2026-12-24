@@ -16,7 +16,7 @@ const HUES = {
   block: ['#ffffff', '#bfe6ff', '#5aa0dc'], heal: ['#f6ffd8', '#a8ec7c', '#4fae52'],
 };
 const hue = k => HUES[k] || HUES.spark;
-const FONT = '"Noto Sans TC","Microsoft JhengHei",sans-serif';
+const FONT = '"NMR Round","Noto Sans TC","Microsoft JhengHei",sans-serif';
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // Soft dots are painted once per colour and stamped, which is far cheaper than gradients.

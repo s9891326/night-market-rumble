@@ -46,4 +46,6 @@
 
 ## 第三方套件
 
+字體 Huninn（SIL OFL 1.1，授權文字在 `assets/fonts/OFL.txt`）。新增文字後，用 `tools/build-font.py` 重新打包會用到的字。
+
 PeerJS 1.5.4（MIT，授權文字在 `vendor/peerjs.LICENSE`）。

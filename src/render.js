@@ -107,6 +107,43 @@ function backdrop(i) {
 }
 
 // ---------- props ----------
+function fit(cv, limit) {
+  const dpr = Math.min(limit, window.devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  return [w, h];
+}
+
+// The market as a backdrop for the menu and lobby, filling any window shape.
+export function drawScene(cv, stage, cam, t, crowd) {
+  const [w, h] = fit(cv, 1.5), c = cv.getContext('2d'), k = Math.max(w / VW, h / VH);
+  if (!w || !h) return;
+  c.setTransform(k, 0, 0, k, (w - VW * k) / 2, h - VH * k);
+  c.drawImage(backdrop(stage), -cam, 0, W, VH);
+  drawStageLive(c, STAGES[stage].id, cam, t);
+  if (!crowd) return;
+  // The six fighters wait on the street between the sign and the order slip.
+  const tall = crowd[1] < crowd[0], px = w / cv.clientWidth, s = tall ? w / 560 : Math.min(h / 420, (crowd[1] - crowd[0]) * px / 400);
+  const from = tall ? w * 0.1 : crowd[0] * px + 52 * s, to = tall ? w * 0.9 : crowd[1] * px - 46 * s;
+  ['cutlet', 'mango', 'sausage', 'tofu', 'scallion', 'boba'].forEach((kind, i) => {
+    const back = i % 2, x = from + (to - from) * i / 5, y = h * (tall ? (back ? 0.72 : 0.84) : back ? 0.79 : 0.93);
+    c.setTransform(s, 0, 0, s, x, y);
+    c.fillStyle = '#0d132466'; c.beginPath(); c.ellipse(0, 2, 32, 9, 0, 0, 7); c.fill();
+    drawFighter(c, { kind, st: 'idle', mv: '', t: t + i * 17, face: i > 3 ? -1 : 1 });
+  });
+}
+
+// The chosen fighter, large; plays a kick when just picked.
+export function drawHero(cv, kind, mv, t) {
+  const [w, h] = fit(cv, 2), c = cv.getContext('2d'), k = h / 152;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h);
+  c.setTransform(k, 0, 0, k, w * 0.5, h * 0.93);
+  c.fillStyle = '#0d132488'; c.beginPath(); c.ellipse(0, 2, 40, 8, 0, 0, 7); c.fill();
+  drawFighter(c, { kind, st: mv ? 'atk' : 'idle', mv, t, face: 1 });
+}
+
+const FACE = '"NMR Round","Noto Sans TC","Microsoft JhengHei",sans-serif';
+const touch = matchMedia('(pointer: coarse)');
+
 export class Renderer {
   constructor(canvas) { this.cv = canvas; this.c = canvas.getContext('2d'); this.fx = new Effects(); this.cam = null; }
 
@@ -158,7 +195,7 @@ export class Renderer {
       c.globalAlpha = 1;
       const h = 108 * (KINDS[e.kind].size || 1);
       if (e.armor) { c.globalAlpha = 0.12 + 0.05 * Math.sin(view.t * 0.2); blob(c, '#ffc23d', oval(0, -52, 48, 62), 0); c.globalAlpha = 0.9; c.strokeStyle = '#fff2b8'; c.lineWidth = 3.5; c.beginPath(); c.ellipse(0, -52, 48, 62, 0, 0, 7); c.stroke(); c.globalAlpha = 1; }
-      if (e.pow || e.haste) { const marks = [e.pow && ['攻', '#ff6b4d'], e.haste && ['速', '#5fd3c6']].filter(Boolean); marks.forEach(([s, col], i) => { const mx = (i - (marks.length - 1) / 2) * 22; blob(c, col, oval(mx, -h - 30, 9, 9), 2.5); c.font = '900 12px "Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(s, mx, -h - 26); }); }
+      if (e.pow || e.haste) { const marks = [e.pow && ['攻', '#ff6b4d'], e.haste && ['速', '#5fd3c6']].filter(Boolean); marks.forEach(([s, col], i) => { const mx = (i - (marks.length - 1) / 2) * 22; blob(c, col, oval(mx, -h - 30, 9, 9), 2.5); c.font = '900 12px "NMR Round","Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(s, mx, -h - 26); }); }
       if (e.frozen) { c.globalAlpha = 0.6; blob(c, '#c9ecff', poly([[-34, 2], [-38, -60], [-18, -102], [20, -106], [38, -64], [34, 2]])); c.globalAlpha = 0.9; blob(c, '#ffffff', poly([[-26, -8], [-30, -58], [-20, -84], [-20, -12]]), 0); c.globalAlpha = 1; }
       if (e.st === 'guard') { c.lineCap = 'round'; for (const [q, col, w] of [[44, '#5aa0dc', 9], [44, '#e4f5ff', 4], [53, '#bfe6ff88', 3]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(0, -48, q, e.face > 0 ? -0.9 : Math.PI - 0.9, e.face > 0 ? 0.9 : Math.PI + 0.9); c.stroke(); } }
       if (e.st === 'ko') return;
@@ -167,7 +204,7 @@ export class Renderer {
         const w = 44 * (KINDS[e.kind].size || 1);
         c.fillStyle = INK; c.fillRect(-w / 2 - 2, -h - 12, w + 4, 8); c.fillStyle = '#e4553d'; c.fillRect(-w / 2, -h - 10, w * e.hp / e.maxHp, 4);
       } else {
-        c.font = '700 14px "Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = INK; c.lineJoin = 'round';
+        c.font = '700 14px "NMR Round","Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = INK; c.lineJoin = 'round';
         c.strokeText(names[e.slot] || '', 0, -h - 6); c.fillStyle = view.mode === 'team' ? '#fff' : slotColor(e.slot); c.fillText(names[e.slot] || '', 0, -h - 6);
       }
     });
@@ -180,34 +217,51 @@ export class Renderer {
   }
 
   hud(view, names, me) {
-    const c = this.c, list = view.fighters.filter(f => f.slot >= 0).sort((a, b) => a.slot - b.slot), w = Math.min(230, (VW - 20) / list.length);
+    const c = this.c, list = view.fighters.filter(f => f.slot >= 0).sort((a, b) => (b.slot === me) - (a.slot === me) || a.slot - b.slot);
+    const own = list[0]?.slot === me, wide = own ? 270 : 0, w = Math.min(190, (VW - 16 - wide) / Math.max(1, list.length - (own ? 1 : 0)));
+    const label = (s, x, y, size, color, align = 'left', edge = 0) => {
+      c.font = `700 ${size}px ${FACE}`; c.textAlign = align;
+      if (edge) { c.lineWidth = edge; c.strokeStyle = INK; c.lineJoin = 'round'; c.strokeText(s, x, y); }
+      c.fillStyle = color; c.fillText(s, x, y);
+    };
     list.forEach((f, i) => {
-      const x = 10 + i * w, y = VH - 50, bar = w - 54;
-      c.globalAlpha = f.st === 'ko' ? 0.45 : 0.92;
-      blob(c, f.slot === me ? '#33406b' : INK, rr(x, y, w - 6, 44, 8), 0);
-      c.fillStyle = view.mode === 'team' ? TEAM[f.team] : slotColor(f.slot); c.fillRect(x, y + 6, 4, 32);
-      c.drawImage(icon(f.kind), x - 3, y - 9, 54, 54);
-      c.font = '700 13px "Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'left'; c.fillStyle = '#fff6dc';
-      c.save(); c.beginPath(); c.rect(x + 42, y, bar - 26, 20); c.clip(); c.fillText(names[f.slot] || '', x + 42, y + 15); c.restore();
-      c.textAlign = 'right'; c.fillText(f.st === 'ko' ? 'KO' : String(f.hp), x + 42 + bar, y + 15);
-      c.fillStyle = '#0d1324'; c.fillRect(x + 42, y + 20, bar, 9); c.fillRect(x + 42, y + 32, bar, 6);
-      c.fillStyle = f.hp / f.maxHp < 0.3 ? '#ff6b4d' : '#8fd36b'; c.fillRect(x + 42, y + 20, bar * f.hp / f.maxHp, 9);
+      const mine = own && i === 0, x = mine ? 8 : 8 + wide + (i - (own ? 1 : 0)) * w, pw = (mine ? wide : w) - 6, y = VH - (mine ? 62 : 48), h = mine ? 56 : 42;
+      const tint = view.mode === 'team' ? TEAM[f.team] : slotColor(f.slot), r = mine ? 25 : 18, cx = x + r + 4, cy = y + h / 2, bx = cx + r + 7, bw = x + pw - 9 - bx;
+      c.globalAlpha = f.st === 'ko' ? 0.5 : 1;
+      blob(c, '#1a1230e6', rr(x, y, pw, h, 9), 0);
+      // portrait in a ring of the player's colour
+      c.save(); c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fillStyle = '#4d3a6e'; c.fill(); c.clip(); c.drawImage(icon(f.kind), cx - r * 1.9, cy - r * 1.3, r * 3.8, r * 3.8); c.restore();
+      c.lineWidth = 3; c.strokeStyle = tint; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.stroke();
+      c.save(); c.beginPath(); c.rect(bx, y, bw - 30, h); c.clip(); label(names[f.slot] || '', bx, y + 15, mine ? 14 : 12, '#fffaf3'); c.restore();
+      label(f.st === 'ko' ? '倒下' : String(f.hp), bx + bw, y + 15, mine ? 14 : 12, '#fffaf3', 'right');
+      const meter = (my, mh, part, color) => { blob(c, '#0b0718', rr(bx, my, bw, mh, mh / 2), 0); if (part > 0) blob(c, color, rr(bx, my, Math.max(mh, bw * part), mh, mh / 2), 0); };
       const full = f.mp >= 100;
-      c.fillStyle = full ? (view.t % 30 < 15 ? '#fff6dc' : '#ff8a3d') : '#ffd34d'; c.fillRect(x + 42, y + 32, bar * f.mp / 100, 6);
-      if (full && f.st !== 'ko') { c.font = `900 12px "Noto Sans TC","Microsoft JhengHei",sans-serif`; c.textAlign = 'right'; c.lineWidth = 4; c.strokeStyle = INK; c.strokeText('大招！', x + 42 + bar, y + 41); c.fillStyle = '#ffd34d'; c.fillText('大招！', x + 42 + bar, y + 41); }
+      meter(y + 20, mine ? 9 : 8, f.hp / f.maxHp, f.hp / f.maxHp < 0.3 ? '#ff5a45' : '#5fd08a');
+      meter(y + (mine ? 32 : 31), 5, f.mp / 100, full ? (view.t % 30 < 15 ? '#fff3b8' : '#ffd23f') : '#e0a92e');
+      if (mine && f.st !== 'ko') {
+        // which moves the energy covers right now
+        const gap = (bw - 3 * 5) / 4;
+        ['s1', 's2', 's3', 's4'].forEach((id, n) => {
+          const ready = f.mp >= KINDS[f.kind][id].cost, sx = bx + n * (gap + 5), ult = n === 3;
+          blob(c, ready ? (ult ? '#ffd23f' : '#fffaf3') : '#43345c', rr(sx, y + 40, gap, 13, 4), 0);
+          label((touch.matches ? ['絕一', '絕二', '絕三', '大招'] : ['U', 'I', 'O', 'P 大招'])[n], sx + gap / 2, y + 50.5, 10.5, ready ? INK : '#b7a9c9', 'center');
+        });
+      }
       c.globalAlpha = 1;
     });
-    const boss = view.fighters.find(f => KINDS[f.kind].boss && f.st !== 'ko');
-    if (boss && !this.fx.banner) {
-      const bw = 420, x = (VW - bw) / 2, y = 104;
-      blob(c, INK, rr(x - 4, y - 4, bw + 8, 20, 8), 0); blob(c, '#5b2230', rr(x, y, bw, 12, 5), 0);
-      if (boss.hp > 0) blob(c, '#ff5a45', rr(x, y, Math.max(8, bw * boss.hp / boss.maxHp), 12, 5), 0);
-      c.font = '900 15px "Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = INK;
-      c.strokeText(KINDS[boss.kind].name, VW / 2, y + 30); c.fillStyle = '#ffd3c4'; c.fillText(KINDS[boss.kind].name, VW / 2, y + 30);
+    if (this.fx.banner) return;
+    const pve = view.mode === 'coop' || view.mode === 'quest', boss = view.fighters.find(f => KINDS[f.kind].boss && f.st !== 'ko');
+    if (pve) {
+      // a small lit sign with one lamp per wave
+      const s = view.mode === 'quest' ? `第 ${view.level + 1} 關　${LEVELS[view.level].name}` : '守攤合作';
+      c.font = `700 17px ${FACE}`; const tw = c.measureText(s).width, sw = tw + 40 + view.waves * 17, x = (VW - sw) / 2;
+      blob(c, '#ffd23f', rr(x, 58, sw, 30, 6), 3.5); label(s, x + 14, 79, 17, '#c8203c');
+      for (let n = 0; n < view.waves; n++) blob(c, n < view.wave ? '#c8203c' : '#fff3b8', oval(x + tw + 32 + n * 17, 73, 5, 5), 2);
     }
-    if ((view.mode === 'coop' || view.mode === 'quest') && !this.fx.banner) {
-      c.font = '900 20px "Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = INK;
-      const s = `${view.mode === 'quest' ? `第 ${view.level + 1} 關　` : ''}第 ${view.wave} / ${view.waves} 波`; c.strokeText(s, VW / 2, 92); c.fillStyle = '#ffd34d'; c.fillText(s, VW / 2, 92);
+    if (boss) {
+      const bw = 400, x = (VW - bw) / 2, y = 100;
+      blob(c, '#0b0718', rr(x, y, bw, 13, 6.5), 3.5); if (boss.hp > 0) blob(c, '#ff5a45', rr(x, y, Math.max(13, bw * boss.hp / boss.maxHp), 13, 6.5), 0);
+      label(KINDS[boss.kind].name, VW / 2, y + 33, 17, '#fffaf3', 'center', 5);
     }
   }
 }
