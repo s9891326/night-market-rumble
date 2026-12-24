@@ -295,7 +295,7 @@ clock.onmessage = tick;
 // position the host reports. Attacks and hits always come from the host.
 let mineAt = 0;
 function predict(view) {
-  const now = performance.now(), dt = Math.min(6, (now - mineAt) * 0.06); mineAt = now;
+  const now = performance.now(), dt = G.paused ? 0 : Math.min(6, (now - mineAt) * 0.06); mineAt = now;
   const real = G.views[G.views.length - 1].fighters.find(f => f.slot === G.me);
   if (!real) return view;
   const m = G.mine ??= { x: real.x, y: real.y, z: real.z, t: 0, face: real.face };
@@ -334,7 +334,7 @@ function frame() {
   if (!G.playing) return;
   let view = currentView();
   if (!view) return;
-  if (G.role === 'guest') { if (G.paused) mineAt = performance.now(); view = predict(view); }
+  if (G.role === 'guest') view = predict(view);
   renderer.draw(view, G.me, Object.fromEntries(G.roster.map(p => [p.slot, p.name])), !!G.paused);
   if (view.over) announce(view);
 }
