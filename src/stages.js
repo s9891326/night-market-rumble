@@ -529,11 +529,281 @@ function temple(c, r) {
   rect(c, 0, FLOOR, W, 7, '#2e183088');
 }
 
+// ---------------------------------------------------------------- back alley
+// Where the moving layer hangs things; the painted scene uses the same numbers.
+const ALLEY_LAMPS = [[214, 214], [742, 208], [1588, 212]];
+const ALLEY_DRIPS = [[452, 200, 356], [1052, 214, 372], [1668, 190, 350]];
+function bricks(c, r, x, y, w, h, base, tones) {
+  rect(c, x, y, w, h, base);
+  for (let j = 0, yy = y + 2; yy < y + h - 4; j++, yy += 10) for (let xx = x - (j % 2) * 12; xx < x + w; xx += 24) {
+    const a = Math.max(x, xx), b = Math.min(x + w, xx + 22);
+    if (b - a > 3) { rect(c, a, yy, b - a, 8, r.of(tones)); rect(c, a, yy, b - a, 1.2, '#ffffff0e'); }
+  }
+}
+function tiles(c, r, x, y, w, h, base, tones) {
+  rect(c, x, y, w, h, base);
+  for (let yy = y + 1; yy < y + h - 2; yy += 9) for (let xx = x + 1; xx < x + w - 2; xx += 14) {
+    if (r() < 0.035) continue; // fallen tile
+    rect(c, xx, yy, Math.min(12, x + w - xx - 1), 7, r.of(tones));
+  }
+}
+function corrugated(c, x, y, w, h, col) {
+  box(c, x, y, w, h, 1, col, 2);
+  for (let i = x + 7; i < x + w - 3; i += 11) { line(c, i, y + 3, i, y + h - 2, '#00000040', 3.5); line(c, i + 3.5, y + 3, i + 3.5, y + h - 2, '#ffffff12', 1.4); }
+}
+function grime(c, r, x, y, w, h) {
+  for (let i = 0; i < w / 14; i++) { const gx = x + r() * (w - 6); rect(c, gx, y, r.in(2, 7), r.in(14, h * 0.7), r.of(['#04121622', '#0a1a1a2c', '#5f9a7a12'])); }
+  for (let i = 0; i < w / 18; i++) disc(c, x + r.in(10, w - 10), r.in(y + 14, y + h - 8), r.in(5, 18), r.in(3, 9), r.of(['#06141a30', '#6fa8920e', '#8a5a3a18']));
+}
+function wall(c, r, x, w, top, kind) {
+  const h = FLOOR - top;
+  if (kind === 'brick') bricks(c, r, x, top, w, h, '#1b252c', ['#4a3b41', '#513f43', '#423740', '#574447', '#3b3a44']);
+  else if (kind === 'tile') tiles(c, r, x, top, w, h, '#14282f', ['#2f5358', '#33595d', '#2b4c53', '#376063']);
+  else if (kind === 'metal') corrugated(c, x, top, w, h, '#2e4a50');
+  else { rect(c, x, top, w, h, '#2c3f47'); for (let i = 0; i < 4; i++) crack(c, r, x + r() * w * 0.7, r.in(top + 20, FLOOR - 50), '#16262e'); }
+  grime(c, r, x, top, w, h);
+  box(c, x - 4, top - 7, w + 8, 9, 2, '#3f5a60', 2);
+  rect(c, x - 2, top - 6, w + 4, 2, '#8fd0c444');
+  line(c, x, top, x, FLOOR, INK, 3);
+}
+function barred(c, r, x, y, w, h, lit) {
+  box(c, x - 4, y - 4, w + 8, h + 8, 2, '#22353c', 2);
+  rect(c, x, y, w, h, lit ? vgrad(c, y, y + h, lit[0], lit[1]) : '#0b1820');
+  if (lit) { rect(c, x, y, w * 0.34, h, '#4a203055'); disc(c, x + w * 0.66, y + h * 0.82, 7, 9, '#2a182a66'); }
+  else line(c, x + 4, y + h - 6, x + w * 0.5, y + 4, '#7fc8d022', 4);
+  line(c, x + w / 2, y, x + w / 2, y + h, '#172329', 3);
+  for (let i = x + 5; i < x + w; i += 9) { line(c, i, y - 3, i, y + h + 3, '#101a22', 2.6); line(c, i - 1, y - 2, i - 1, y + h + 2, '#8ab4b833', 1); }
+  for (const yy of [y + 4, y + h - 5]) line(c, x - 3, yy, x + w + 3, yy, '#101a22', 2.6);
+  box(c, x - 7, y + h + 4, w + 14, 5, 1.5, '#4a6066', 1.6);
+  for (let i = 0; i < 3; i++) rect(c, x + r.in(0, w - 4), y + h + 9, r.in(2, 4), r.in(8, 24), '#06141a44'); // streaks under the sill
+}
+function awningSlab(c, x, y, w, col) {
+  shape(c, [[x + 6, y - 14], [x + w - 6, y - 14], [x + w + 8, y], [x - 8, y]], col, 2);
+  for (let i = 1; i < 8; i++) line(c, x + 6 + i * (w - 12) / 8, y - 13, x - 8 + i * (w + 16) / 8, y - 1, '#0000004a', 2.5);
+  line(c, x + 7, y - 13, x + w - 7, y - 13, '#ffffff22', 1.5);
+}
+function backDoor(c, r, x, col) {
+  box(c, x - 6, 234, 60, FLOOR - 234, 2, '#1a272e', 2);
+  box(c, x, 240, 48, FLOOR - 240, 1, col, 2);
+  box(c, x + 7, 248, 34, 24, 1.5, '#0c1a20', 1.6);
+  for (let i = x + 13; i < x + 40; i += 7) line(c, i, 249, i, 271, '#5a7a7c66', 1.6);
+  box(c, x + 7, 280, 34, 28, 1.5, '#00000022', 1.4);
+  disc(c, x + 40, 277, 2.6, 2.6, '#b9a870', 1);
+  for (let i = 0; i < 9; i++) disc(c, x + r.in(3, 45), r.in(290, 314), r.in(1.5, 5), r.in(1, 3), '#8a4a3866');
+  box(c, x - 10, 312, 68, 6, 1.5, '#48585e', 1.6);
+}
+function wallLamp(c, x, y) {
+  glow(c, x, y + 30, 112, '255,190,110', 0.34, 1.1); glow(c, x, y + 8, 30, '255,215,150', 0.55);
+  line(c, x, y - 14, x, y - 4, '#101a22', 4);
+  shape(c, [[x - 14, y + 2], [x - 6, y - 8], [x + 6, y - 8], [x + 14, y + 2]], '#3c5258', 1.8);
+  disc(c, x, y + 4, 6, 5, '#ffe7ae', 1.4);
+}
+function pipeRun(c, pts, w, col) {
+  c.lineJoin = 'round';
+  const trace = () => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); };
+  trace(); c.strokeStyle = INK; c.lineWidth = w + 3; c.stroke();
+  trace(); c.strokeStyle = col; c.lineWidth = w; c.stroke();
+  c.save(); c.translate(-w * 0.2, -w * 0.2); trace(); c.strokeStyle = '#bfe8e02e'; c.lineWidth = w * 0.3; c.stroke(); c.restore();
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1], len = Math.hypot(bx - ax, by - ay), flat = Math.abs(by - ay) < Math.abs(bx - ax);
+    for (let d = 22; d < len - 8; d += 48) {
+      const x = ax + (bx - ax) * d / len, y = ay + (by - ay) * d / len;
+      box(c, x - (flat ? 3 : w / 2 + 2), y - (flat ? w / 2 + 2 : 3), flat ? 6 : w + 4, flat ? w + 4 : 6, 1.5, '#3a525a', 1.3);
+    }
+  }
+}
+function meters(c, x, y, n) {
+  for (let i = 0; i < n; i++) {
+    const mx = x + i * 24;
+    line(c, mx + 10, y - 18, mx + 10, y, '#101a22', 2);
+    box(c, mx, y, 20, 26, 2.5, '#60767a', 1.8); disc(c, mx + 10, y + 10, 6.5, 6.5, '#b7c9bc', 1.4); line(c, mx + 10, y + 10, mx + 13, y + 7, INK, 1.2); rect(c, mx + 4, y + 20, 12, 2.5, '#1a2a30');
+  }
+}
+function airCon(c, x, y) {
+  box(c, x, y, 52, 32, 3, '#647c80', 2); disc(c, x + 18, y + 16, 12, 12, '#1d2d35', 1.8);
+  for (let i = -8; i <= 8; i += 4) line(c, x + 9, y + 16 + i, x + 27, y + 16 + i, '#6a868a', 1);
+  for (let i = 0; i < 4; i++) rect(c, x + 36, y + 7 + i * 5, 10, 2, '#2e444c');
+  line(c, x + 6, y + 32, x + 12, y + 41, '#101a22', 3); line(c, x + 46, y + 32, x + 40, y + 41, '#101a22', 3);
+}
+function alleyCrate(c, x, y, col) { // open-sided bottle crate, feet at y
+  box(c, x, y - 24, 40, 24, 2.5, col, 2);
+  for (let i = 0; i < 4; i++) box(c, x + 4 + i * 9, y - 19, 6, 14, 2, '#0b151acc', 0);
+  rect(c, x + 2, y - 23, 36, 3, '#ffffff22'); line(c, x + 2, y - 12, x + 38, y - 12, col, 2.5);
+}
+function wheelie(c, x, col) {
+  for (const wx of [x + 8, x + 38]) disc(c, wx, FLOOR - 4, 5, 5, '#0e171d', 1.6);
+  shape(c, [[x, 264], [x + 48, 264], [x + 43, FLOOR - 6], [x + 5, FLOOR - 6]], col, 2.2);
+  for (const d of [13, 24, 35]) line(c, x + d, 274, x + d - (d - 24) * 0.08, FLOOR - 12, '#0000004a', 3);
+  box(c, x - 4, 255, 56, 11, 4, col, 2.2); rect(c, x - 1, 257, 50, 2.5, '#ffffff30');
+  disc(c, x + 24, 290, 8, 8, '#cfe0d022', 0); line(c, x + 2, 268, x + 6, FLOOR - 10, '#ffffff1c', 2);
+}
+function bag(c, r, x, y, s, col = '#27333f') {
+  path(c, `M${x - 17 * s},${y} C${x - 27 * s},${y - 12 * s} ${x - 15 * s},${y - 27 * s} ${x - 4 * s},${y - 27 * s} L${x - 8 * s},${y - 36 * s} L${x},${y - 30 * s} L${x + 9 * s},${y - 35 * s} L${x + 5 * s},${y - 27 * s} C${x + 19 * s},${y - 26 * s} ${x + 26 * s},${y - 10 * s} ${x + 17 * s},${y} Q${x},${y + 3} ${x - 17 * s},${y}Z`, col, 2);
+  line(c, x - 14 * s, y - 9 * s, x - 9 * s, y - 20 * s, '#9fd0d844', 2.6);
+  line(c, x + r.in(-2, 5) * s, y - 24 * s, x + r.in(4, 12) * s, y - 8 * s, '#00000055', 1.6);
+  line(c, x - 5 * s, y - 27 * s, x + 6 * s, y - 27 * s, '#c9566f', 2);
+}
+function bundle(c, r, x, y, w, n) { // flattened cardboard, tied
+  for (let i = 0; i < n; i++) {
+    const dx = r.in(-3, 3), yy = y - 7 - i * 7;
+    box(c, x + dx, yy, w, 7, 1, r.of(['#8a6e4e', '#7c6248', '#957856', '#6e5844']), 1.4);
+    line(c, x + dx + 4, yy + 3.5, x + dx + w - 6, yy + 3.5, '#00000030', 1);
+  }
+  const top = y - n * 7; // one sheet thrown on crooked
+  shape(c, [[x - 4, top - 2], [x + w * 0.72, top - 13], [x + w * 0.76, top - 7], [x, top + 3]], '#9c805c', 1.4);
+  for (const k of [0.28, 0.7]) line(c, x + w * k, y - n * 7, x + w * k, y, '#d8c89a99', 1.8);
+}
+function neon(c, d, rgb, w = 3) {
+  const p = new Path2D(d);
+  c.lineCap = c.lineJoin = 'round';
+  c.strokeStyle = `rgba(${rgb},0.16)`; c.lineWidth = w * 4.5; c.stroke(p);
+  c.strokeStyle = `rgba(${rgb},0.35)`; c.lineWidth = w * 2.2; c.stroke(p);
+  c.strokeStyle = `rgb(${rgb})`; c.lineWidth = w; c.stroke(p);
+  c.strokeStyle = '#ffffffaa'; c.lineWidth = w * 0.34; c.stroke(p);
+}
+function catSit(c, x, y, s) { // silhouette sitting on a ledge, tail hanging
+  c.save(); c.translate(x, y); c.scale(s, s);
+  c.beginPath(); c.moveTo(12, -4); c.quadraticCurveTo(28, -2, 25, 14); c.quadraticCurveTo(24, 24, 31, 27); c.strokeStyle = '#08111a'; c.lineWidth = 5; c.stroke();
+  path(c, 'M-12,0 C-17,-14 -10,-24 -5,-27 C-11,-31 -12,-38 -10,-49 L-4,-43 Q1,-45 5,-43 L11,-49 C13,-38 12,-31 6,-27 C13,-22 18,-10 15,0Z', '#08111a', 0);
+  for (const d of [-3.5, 4.5]) disc(c, d, -36, 2.2, 1.7, '#c8f27a');
+  line(c, -10, -18, -12, -6, '#6fc0c055', 1.6);
+  c.restore();
+}
+function alley(c, r) {
+  // a slot of sky, with neon from the market out of view
+  rect(c, 0, 0, W, FLOOR, vgrad(c, 0, 220, '#040b14', '#0a202b', '#174048'));
+  stars(c, r, 70, 70);
+  glow(c, 150, 92, 250, '230,70,170', 0.24, 0.6); glow(c, 1180, 100, 330, '60,220,200', 0.2, 0.6); glow(c, 1760, 90, 220, '255,160,80', 0.2, 0.7);
+  skyline(c, r, FLOOR, 190, 272, '#0e232d', '#1b3a44', ['#ffd28a55', '#7fe0d044', '#ff8ac844'], 0.09, 1.1);
+  for (const [x, y] of [[96, 70], [878, 64], [1330, 50]]) { for (const d of [0, 34]) line(c, x + d, y, x + d, y + 70, '#091821', 4); line(c, x, y + 8, x + 34, y + 34, '#091821', 2); box(c, x - 9, y - 28, 52, 36, 3, '#12303a', 1.8); disc(c, x + 17, y - 28, 26, 7, '#1d444c', 1.8); disc(c, x + 17, y - 33, 8, 3, '#1d444c', 1.4);
+    for (const d of [-16, -5]) line(c, x - 8, y + d, x + 42, y + d, '#06141c', 2); line(c, x - 3, y - 24, x - 3, y + 5, '#6fc0bc44', 3); }
+  // the walls, unevenly tall
+  const walls = [[-10, 340, 84, 'brick'], [330, 244, 112, 'tile'], [574, 288, 66, 'plaster'], [862, 232, 120, 'brick'], [1470, 236, 76, 'tile'], [1706, 110, 118, 'brick']];
+  for (const [x, w, top, kind] of walls) wall(c, r, x, w, top, kind);
+  // --- left: brick back of a kitchen
+  barred(c, r, 38, 124, 62, 48, null); barred(c, r, 142, 122, 58, 46, ['#c99a58', '#8a5448']); barred(c, r, 250, 126, 46, 44, null);
+  awningSlab(c, 138, 116, 66, '#3d6a66');
+  backDoor(c, r, 190, '#35565c'); wallLamp(c, 214, 214);
+  meters(c, 36, 214, 4);
+  pipeRun(c, [[30, 84], [30, 196], [128, 196], [128, FLOOR]], 7, '#54747a');
+  pipeRun(c, [[306, 84], [306, FLOOR]], 10, '#46606a');
+  // --- tiled block with the noisy vent
+  barred(c, r, 356, 134, 50, 44, ['#5aa89c', '#24524f']); barred(c, r, 500, 132, 48, 46, null);
+  airCon(c, 494, 212);
+  box(c, 352, 222, 64, 44, 4, '#56707a', 2.2); for (let i = 0; i < 5; i++) line(c, 359, 230 + i * 7, 409, 230 + i * 7, '#122028', 3.5);
+  pipeRun(c, [[384, 222], [384, 200], [452, 200]], 9, '#607c80');
+  pipeRun(c, [[452, 112], [452, 204]], 6, '#4a666e');
+  pipeRun(c, [[330, 188], [356, 188]], 5, '#8a5a50');
+  // --- plaster wall with a tube sign and a second door
+  barred(c, r, 610, 96, 54, 48, null); barred(c, r, 790, 94, 46, 52, ['#b0568a', '#4a2c58']);
+  awningSlab(c, 604, 88, 68, '#6a4a52');
+  glow(c, 690, 194, 100, '255,70,160', 0.26);
+  box(c, 644, 164, 92, 60, 6, '#14222b', 2);
+  neon(c, 'M662,194 h56 q-4,19 -28,19 q-24,0 -28,-19Z', '255,86,170', 3.2);
+  neon(c, 'M675,185 q-7,-6 0,-12 M690,185 q-7,-6 0,-12 M705,185 q-7,-6 0,-12', '90,235,215', 2.4);
+  backDoor(c, r, 718, '#53444e'); wallLamp(c, 742, 208);
+  meters(c, 796, 190, 2);
+  pipeRun(c, [[588, 66], [588, 246], [640, 246], [640, FLOOR]], 8, '#506c72');
+  // --- brick corner with stairs of pipes
+  barred(c, r, 892, 142, 52, 46, null); barred(c, r, 994, 146, 52, 44, ['#c9a25a', '#7a5040']);
+  airCon(c, 984, 212);
+  pipeRun(c, [[862, 172], [874, 172], [874, 236], [962, 236], [962, FLOOR]], 8, '#8a5a50');
+  pipeRun(c, [[1052, 120], [1052, 214]], 9, '#46606a');
+  // --- recycling yard: behind the fence, bales and a tin shed
+  rect(c, 1094, 176, 376, 142, vgrad(c, 176, FLOOR, '#123038', '#0b1c24'));
+  glow(c, 1240, 190, 190, '70,210,190', 0.22, 0.6);
+  corrugated(c, 1300, 184, 166, 134, '#27464c');
+  shape(c, [[1286, 188], [1300, 164], [1466, 172], [1478, 192]], '#5a4248', 2.2);
+  for (let i = 1; i < 12; i++) line(c, 1300 + i * 14, 165 + i * 0.6, 1286 + i * 16, 187, '#00000044', 2.5);
+  box(c, 1353, 210, 102, 40, 4, '#1b2f36', 2);
+  c.fillStyle = '#d8ead0'; c.font = `900 24px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('資源回收', 1404, 231); c.textBaseline = 'alphabetic';
+  for (const [x, w, n] of [[1102, 56, 9], [1162, 52, 13], [1420, 46, 6]]) bundle(c, r, x, FLOOR, w, n);
+  for (let j = 0; j < 4; j++) alleyCrate(c, 1226 + (j % 2) * 3, FLOOR - j * 24, ['#2f6f78', '#8a4a48', '#5a6a3a', '#2f6f78'][j]);
+  for (let j = 0; j < 2; j++) alleyCrate(c, 1272, FLOOR - j * 24, ['#8a6a34', '#4a5a8a'][j]);
+  for (let i = 0; i < 14; i++) { const x = 1310 + r() * 100, y = r.in(296, 314); box(c, x, y - 8, 7, 11, 3, r.of(['#4a8a80', '#8aa4b4', '#6a8a4a']), 1); }
+  // chain-link fence
+  c.save(); c.beginPath(); c.rect(1094, 186, 376, 132); c.clip();
+  c.beginPath();
+  for (let i = 1094 - 132; i < 1470; i += 14) { c.moveTo(i, 186); c.lineTo(i + 132, 318); c.moveTo(i + 132, 186); c.lineTo(i, 318); }
+  c.strokeStyle = '#8fbab84a'; c.lineWidth = 1.3; c.stroke(); c.restore();
+  line(c, 1094, 186, 1470, 186, INK, 7); line(c, 1094, 186, 1470, 186, '#6f9496', 4);
+  for (const x of [1096, 1220, 1344, 1468]) { line(c, x, 180, x, FLOOR, INK, 7); line(c, x, 180, x, FLOOR, '#5f8288', 4); disc(c, x, 179, 4, 4, '#7fa4a4', 1.4); }
+  for (let x = 1102; x < 1466; x += 22) { c.beginPath(); c.ellipse(x, 178, 9, 7, 0, 0, TAU); c.strokeStyle = '#6f9094'; c.lineWidth = 1.2; c.stroke(); }
+  // --- right: tiled block, shutter and last door
+  barred(c, r, 1496, 106, 56, 50, ['#4f9a90', '#20484a']); barred(c, r, 1628, 108, 52, 48, null);
+  awningSlab(c, 1492, 100, 66, '#3d5a7a');
+  backDoor(c, r, 1564, '#40505e'); wallLamp(c, 1588, 212);
+  airCon(c, 1490, 206);
+  pipeRun(c, [[1668, 76], [1668, 190]], 8, '#54747a'); pipeRun(c, [[1482, 180], [1696, 180], [1696, FLOOR]], 7, '#4a666e');
+  glow(c, 1757, 214, 80, '255,70,160', 0.24);
+  box(c, 1740, 170, 34, 88, 5, '#14222b', 2);
+  neon(c, 'M1757,182 l9,12 l-9,12 l-9,-12Z M1757,218 v26 M1750,237 l7,9 l7,-9', '255,86,170', 2.6);
+  // torn, blank posters
+  for (const [x, y] of [[132, 250], [592, 262], [776, 130], [922, 250], [1518, 262]]) for (let i = 0; i < 2; i++) {
+    const px = x + i * r.in(16, 24), py = y + r.in(-6, 6), w = r.in(18, 24), h = r.in(24, 32);
+    shape(c, [[px, py], [px + w, py + 1], [px + w - 1, py + h * 0.7], [px + w * 0.6, py + h * 0.62], [px + w * 0.45, py + h], [px + 1, py + h - 2]], r.of(['#8a8674', '#7a5a68', '#5a7a78']), 1.2);
+    for (let j = 0; j < 3; j++) rect(c, px + 4, py + 6 + j * 5, r.in(7, w - 7), 2, '#0a161c66');
+  }
+  sag(c, 1270, 180, 1344, 184, 6, '#050c12', 1.6); glow(c, 1300, 210, 74, '255,190,100', 0.42); box(c, 1296, 190, 8, 8, 2, '#22343a', 1.4); disc(c, 1300, 203, 5, 6, '#ffe4a4', 1.4);
+  // cables across the gap
+  for (const [a, b, y1, y2, d] of [[0, 344, 96, 108, 14], [200, 592, 70, 92, 24], [574, 900, 112, 128, 18], [860, 1110, 130, 118, 12], [1090, 1480, 122, 90, 30], [1080, 1490, 142, 150, 16], [1470, 1800, 92, 70, 20]]) sag(c, a, y1, b, y2, d, '#050c12', 2);
+  for (const x of [262, 700, 1010, 1660]) { line(c, x, 92, x, 112, '#050c12', 1.6); box(c, x - 4, 110, 8, 10, 2, '#0a151c', 0); }
+  catSit(c, 1208, 183, 1); catSit(c, 440, 106, 0.82);
+  // stacked things at the foot of the walls
+  alleyCrate(c, 52, FLOOR, '#2f6f78'); alleyCrate(c, 57, FLOOR - 24, '#8a4a48'); alleyCrate(c, 96, FLOOR, '#8a6a34');
+  bag(c, r, 154, FLOOR, 0.9); wheelie(c, 260, '#2f6a58');
+  bag(c, r, 340, FLOOR, 1.1); bag(c, r, 376, FLOOR + 1, 0.85, '#34404c');
+  wheelie(c, 424, '#355a7c'); bundle(c, r, 500, FLOOR, 58, 5); bag(c, r, 578, FLOOR, 0.8, '#2a4a4a');
+  for (let j = 0; j < 3; j++) alleyCrate(c, 660 - j % 2 * 4, FLOOR - j * 24, ['#8a4a48', '#2f6f78', '#8a6a34'][j]);
+  bag(c, r, 812, FLOOR, 1); plant(c, r, 850, FLOOR - 1, 1.05, '#5a5a68');
+  bundle(c, r, 892, FLOOR, 52, 7); wheelie(c, 1002, '#6a4456'); bag(c, r, 1068, FLOOR + 1, 1.15);
+  bag(c, r, 1452, FLOOR, 1, '#2a4a4a'); wheelie(c, 1632, '#2f6a58'); alleyCrate(c, 1500, FLOOR, '#8a6a34'); plant(c, r, 1546, FLOOR - 1, 1, '#5a5a68');
+  bag(c, r, 1730, FLOOR, 1.05); bag(c, r, 1768, FLOOR + 1, 0.8, '#34404c');
+  // push the scenery back behind the fighters
+  rect(c, 0, 150, W, FLOOR - 150, vgrad(c, 150, FLOOR, '#0a283000', '#0a283030', '#0a28304c'));
+
+  // floor: wet old concrete
+  rect(c, 0, FLOOR, W, VH - FLOOR, '#2f464c');
+  const ys = rows(20, 1.26);
+  slabs(c, r, ys, 148, ['#30474d', '#334b50', '#2d434a', '#354e52'], '#1f333b');
+  grit(c, r, 3000, '#6f948e4c', '#14262e88');
+  for (let i = 0; i < 30; i++) disc(c, r() * W, r.in(FLOOR + 16, VH), r.in(20, 70), r.in(5, 15), r.of(['#12222c2c', '#6f9a8e14', '#2a1a2a24']));
+  for (let i = 0; i < 20; i++) crack(c, r, r() * W, r.in(FLOOR + 20, VH - 30), '#182a3299');
+  for (const [x] of ALLEY_LAMPS) glow(c, atDepth(x, 346), 346, 180, '255,180,105', 0.22, 0.32);
+  glow(c, 690, 350, 150, '255,70,160', 0.17, 0.35); glow(c, 1757, 356, 150, '255,70,160', 0.15, 0.35);
+  // puddles carrying neon that is somewhere else
+  const puddle = (x, y, a, b, rgb, rgb2) => {
+    c.save(); c.beginPath();
+    c.ellipse(x, y, a, b, 0, 0, TAU); c.ellipse(x + a * 0.62, y + b * 0.35, a * 0.5, b * 0.7, 0, 0, TAU); c.ellipse(x - a * 0.66, y - b * 0.2, a * 0.42, b * 0.6, 0, 0, TAU);
+    c.fillStyle = '#163442e6'; c.fill(); c.clip();
+    glow(c, x - a * 0.25, y, a * 0.9, rgb, 0.34, 0.3); glow(c, x + a * 0.5, y + 2, a * 0.6, rgb2, 0.28, 0.3);
+    for (let i = 0; i < 11; i++) {
+      const px = x + r.in(-a * 0.8, a * 0.8), py = y + r.in(-b * 0.7, b * 0.8), len = r.in(7, a * 0.55);
+      line(c, px - len / 2, py, px + len / 2, py, `rgba(${i % 3 ? rgb : rgb2},${r.in(0.35, 0.75).toFixed(2)})`, r.in(1.2, 3));
+    }
+    c.restore();
+    c.beginPath(); c.ellipse(x, y, a, b, 0, Math.PI * 0.1, Math.PI * 0.8); c.strokeStyle = '#b8f4ec77'; c.lineWidth = 1.6; c.stroke();
+  };
+  puddle(150, 462, 70, 13, '255,86,170', '90,235,215');
+  puddle(452, 357, 44, 8, '90,235,215', '255,190,110');
+  puddle(712, 418, 62, 11, '255,86,170', '255,190,110');
+  puddle(1052, 373, 52, 9, '90,235,215', '255,86,170');
+  puddle(1262, 476, 82, 15, '90,235,215', '255,86,170');
+  puddle(1668, 351, 40, 8, '255,190,110', '90,235,215');
+  // drain channel along the wall
+  rect(c, 0, FLOOR + 9, W, 6, '#15272f'); rect(c, 0, FLOOR + 15, W, 1.5, '#7fb0aa2c');
+  for (const x of [356, 940, 1520]) { box(c, x, FLOOR + 7, 46, 10, 2, '#243a42', 1.6); for (let i = 1; i < 6; i++) line(c, x + i * 7.6, FLOOR + 9, x + i * 7.6, FLOOR + 15, '#0a161c', 3); }
+  // litter
+  for (let i = 0; i < 70; i++) { const x = r() * W, y = FLOOR + r.in(18, 30) + (r() < 0.12 ? r.in(20, 150) : 0); shape(c, [[x, y], [x + r.in(3, 9), y - 2], [x + r.in(2, 7), y + 3]], r.of(['#8a9a9288', '#7c6248aa', '#8a5a6a88']), 0); }
+  rect(c, 0, FLOOR, W, 7, '#06141c88');
+}
+
 export function paintStage(c, id) {
   c.save();
   c.lineCap = 'round';
   if (id === 'street') street(c, seeded(11));
   else if (id === 'rooftop') rooftop(c, seeded(23));
+  else if (id === 'alley') alley(c, seeded(53));
   else temple(c, seeded(37));
   line(c, 0, FLOOR - 1, W, FLOOR - 1, INK, 3.5);
   // darken the very front edge and the top corners to frame the fight
@@ -625,6 +895,36 @@ export function drawStageLive(c, id, cam, t) {
       for (let i = 1; i < 6; i++) { const [bx, by] = at(i / 6); if (bx < -20 || bx > VW + 20) continue; c.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.05 + n * 2 + i * 1.9); c.drawImage(glassBulb('a'), bx - 15, by - 11, 30, 30); }
       c.globalAlpha = 1;
     });
+  } else if (id === 'alley') {
+    const vapour = puff('v', '190,226,222');
+    steam(c, vapour, 384 - cam, 240, t, 1.3, 90, 0.78);
+    steam(c, vapour, 398 - cam, 250, t, 3.7, 62, 0.55);
+    steam(c, vapour, 964 - cam, 316, t, 6, 46, 0.4);
+    const g = halo('a', '255,195,115');
+    for (let i = 0; i < ALLEY_LAMPS.length; i++) {
+      const [x, y] = ALLEY_LAMPS[i], sx = x - cam; if (sx < -50 || sx > VW + 50) continue;
+      // the middle lamp has a bad contact
+      const bad = i === 1 && (t % 190 < 5 || (t % 190 > 11 && t % 190 < 15));
+      if (bad) { c.globalAlpha = 0.72; c.fillStyle = '#0a141c'; c.beginPath(); c.ellipse(sx, y + 4, 6.5, 5.5, 0, 0, TAU); c.fill(); }
+      else { c.globalAlpha = 0.3 + 0.08 * Math.sin(t * 0.13 + i * 2) * Math.sin(t * 0.041); c.drawImage(g, sx - 36, y - 32, 72, 72); }
+      c.globalAlpha = 0.85; c.fillStyle = '#e8f4d8';
+      c.fillRect(sx + Math.sin(t * 0.07 + i) * 19, y + 6 + Math.sin(t * 0.11 + i * 3) * 11, 2, 2);
+    }
+    // water off the pipe ends, then a ring where it lands
+    c.strokeStyle = '#b4f0ea';
+    for (let i = 0; i < ALLEY_DRIPS.length; i++) {
+      const [x, from, to] = ALLEY_DRIPS[i], sx = x - cam; if (sx < -30 || sx > VW + 30) continue;
+      const u = (t + i * 37) % 96;
+      if (u < 36) { c.globalAlpha = 0.85; c.lineWidth = 2; const k = (u / 36) ** 2, y = from + (to - from) * k; c.beginPath(); c.moveTo(sx, y); c.lineTo(sx, y + 2 + k * 9); c.stroke(); }
+      else if (u < 62) { const k = (u - 36) / 26; c.globalAlpha = 0.6 * (1 - k); c.lineWidth = 1.3; c.beginPath(); c.ellipse(sx, to + 2, 3 + k * 18, 1 + k * 4.5, 0, 0, TAU); c.stroke(); }
+    }
+    c.globalAlpha = 1;
+    // neon buzz, and a cat that blinks
+    const pink = halo('p', '255,80,165');
+    c.globalAlpha = t % 233 < 7 ? 0.04 : 0.2 + 0.06 * Math.sin(t * 0.3) * Math.sin(t * 0.07);
+    c.drawImage(pink, 690 - cam - 60, 146, 120, 96);
+    c.globalAlpha = 1;
+    if (t % 260 < 8) { c.fillStyle = '#08111a'; for (const d of [-3.5, 4.5]) c.fillRect(1208 - cam + d - 3, 144, 6, 6); }
   } else {
     const smoke = puff('s', '228,214,232');
     steam(c, smoke, 900 - cam, 246, t, 1, 92, 0.55);

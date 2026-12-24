@@ -57,6 +57,17 @@ h3 { font-size: 16px; margin-top: 8px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { padding: 4px 12px; border-width: 2px; box-shadow: none; }
 .chip[aria-pressed=true] { background: var(--gold); opacity: 1; }
+#pveBox { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 8px 24px; margin-top: 8px; }
+@media (max-width: 760px) { #pveBox { grid-template-columns: minmax(0, 1fr); } }
+#levels { display: grid; gap: 6px; margin-top: 6px; }
+.chapter { display: grid; grid-template-columns: 5em repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; font-size: 14px; }
+.level { padding: 3px 2px; border-width: 2px; box-shadow: none; display: grid; justify-items: center; line-height: 1.25; }
+.level small { font-size: 12px; font-weight: 500; }
+.level.boss { background: #f3b3a2; }
+.level[aria-pressed=true] { background: var(--gold); opacity: 1; }
+#levelName { font-weight: 800; margin-top: 8px; }
+#stars { font-size: 38px; line-height: 1; color: #d98a00; }
+#starNote { font-size: 13px; }
 #start { font-size: 20px; margin-top: 6px; }
 .keys { margin-top: 18px; font-size: 14px; }
 kbd { font: inherit; font-weight: 800; background: var(--paper); color: var(--ink); border-radius: 5px; padding: 1px 7px; }

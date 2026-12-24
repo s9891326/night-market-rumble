@@ -51,6 +51,7 @@ const SFX = {
   sting: () => noise(0.06, 0.25, 3200),
   empty: () => tone('square', 150, 130, 0.08, 0.12),
   ko: () => { tone('sawtooth', 420, 60, 0.5, 0.4); noise(0.3, 0.8, 600); },
+  item: () => { tone('sine', 660, 990, 0.12, 0.35); tone('sine', 990, 1320, 0.14, 0.25, master, ac.currentTime + 0.08); },
   wave: () => [392, 494, 587].forEach((f, i) => tone('triangle', f, f, 0.2, 0.4, master, ac.currentTime + i * 0.11)),
   over: () => [523, 440, 523, 698].forEach((f, i) => tone('triangle', f, f, 0.28, 0.45, master, ac.currentTime + i * 0.15)),
 };

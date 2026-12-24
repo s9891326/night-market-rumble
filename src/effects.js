@@ -2,6 +2,7 @@
 // ultimate-move announcement. Purely cosmetic; nothing here affects the fight.
 import { VW, VH } from './stages.js';
 import { KINDS, moveOf } from './fighters.js';
+import { LEVELS, DIFFS, ITEMS } from './levels.js';
 import { INK, blob, rr, oval, poly } from './draw.js';
 
 // Colour sets by fighter or element: light, main, deep.
@@ -10,6 +11,8 @@ const HUES = {
   sausage: ['#fff0a0', '#ff8a30', '#d8362a'], cutlet: ['#fff2b8', '#ffc23d', '#c9741a'], mango: ['#ffffff', '#9fdcff', '#4a90dc'],
   scallion: ['#f3ffc0', '#8fdc55', '#3f8f3c'], roach: ['#ffe0b8', '#c98a55', '#6b3c22'], rat: ['#ffffff', '#b8c2d6', '#5c6680'],
   drum: ['#f0e58a', '#a89a2c', '#4d5220'], fire: ['#fff3a8', '#ff9a33', '#e0402a'], spark: ['#ffffff', '#ffe08a', '#ff8a3d'],
+  skeeter: ['#ffd9e4', '#d86a94', '#7a2f55'], bag: ['#ffffff', '#cfe6f2', '#7fa6bd'], can: ['#ffffff', '#c3ccd6', '#7a5a45'],
+  ratboss: ['#ffe9a8', '#e0b040', '#5c6680'], wok: ['#fff3a8', '#ff9a33', '#e0402a'], trash: ['#e6f0a8', '#9aa84a', '#4f5a3c'],
   block: ['#ffffff', '#bfe6ff', '#5aa0dc'], heal: ['#f6ffd8', '#a8ec7c', '#4fae52'],
 };
 const hue = k => HUES[k] || HUES.spark;
@@ -33,7 +36,7 @@ const LIMIT = 420;
 
 export class Effects {
   constructor() { this.reset(); }
-  reset() { this.parts = []; this.marks = []; this.shake = 0; this.flash = 0; this.banner = null; }
+  reset() { this.parts = []; this.marks = []; this.shake = 0; this.flash = 0; this.banner = null; this.notice = null; }
 
   add(o) { if (this.parts.length < LIMIT) this.parts.push({ vx: 0, vy: 0, vz: 0, g: 0, drag: 1, age: 0, life: 24, size: 6, spin: 0, turn: 0, ...o }); }
   spray(n, x, y, z, speed, o) {
@@ -121,6 +124,12 @@ export class Effects {
       case 'sting': this.spray(3, x, y - 20, z, 3, { kind: k === 'fire' ? 'glow' : 'bubble', color: hue(k === 'fire' ? 'fire' : k === 'oilpool' ? 'drum' : 'tofu')[1], life: 24, size: 7, g: -0.05 }); break;
       case 'thud': for (const d of [-1, 1]) for (let i = 0; i < 4; i++) this.add({ kind: 'puff', x: x + d * 16, y: 4, z, vx: d * rand(1, 3), vy: rand(0.2, 1), color: '#e6dccb', size: 12, life: 22, drag: 0.92 }); break;
       case 'jump': if (y < 5) this.spray(5, x, 4, z, 2, { kind: 'puff', color: '#e6dccb', life: 18, size: 9 }); break;
+      case 'item': {
+        const [colour, text] = ITEMS[k].pow ? ['#ff8a5a', ITEMS[k].note] : ITEMS[k].haste ? ['#7fe6da', ITEMS[k].note] : ITEMS[k].armor ? ['#ffd34d', ITEMS[k].note] : ['#fff6dc', ITEMS[k].name];
+        this.text(x, y + 42, z, text, colour, 19); this.ring(x, 0, z, 60, colour, { life: 22 });
+        break;
+      }
+      case 'wave': this.notice = { wave: v, boss: k, age: 0, life: v === 1 || k ? 130 : 70 }; if (k) this.shake = 10; break;
       case 'empty': this.text(x, y, z, '香氣不足', '#c8d3ea', 18); break;
       case 'ko':
         this.shake = Math.max(this.shake, 11);
@@ -152,8 +161,8 @@ export class Effects {
       else if (s.look === 'stink') { if (chance(0.22)) this.add({ kind: 'bubble', x: s.x + rand(-0.7, 0.7) * s.r, y: rand(0, 30), z: s.z + rand(-20, 20), vy: 1.1, color: '#bfe066', size: 6, life: 40 }); }
       else if (s.look === 'oilpool') { if (chance(0.1)) this.add({ kind: 'bubble', x: s.x + rand(-0.6, 0.6) * s.r, y: 2, z: s.z, vy: 0.5, color: '#a89a2c', size: 6, life: 24 }); }
       else if (s.look === 'geyser' && s.age < 16 && chance(0.9)) this.add({ kind: 'glow', x: s.x + rand(-14, 14), y: rand(20, 90), z: s.z + 1, vx: rand(-2, 2), vy: 3, g: 0.25, color: '#ffbf66', size: 9, life: 24 });
-      else if (['pearl', 'ice', 'pancake', 'pickle', 'oil'].includes(s.look) && chance(0.55)) {
-        this.add({ kind: s.look === 'ice' ? 'shard' : 'glow', x: s.x, y: s.y + rand(-6, 6), z: s.z - 1, color: hue({ pearl: 'boba', ice: 'mango', pancake: 'scallion', pickle: 'tofu', oil: 'drum' }[s.look])[1], size: s.look === 'ice' ? 5 : 10, life: 16, spin: 0.1 });
+      else if (['pearl', 'ice', 'pancake', 'pickle', 'oil', 'junk', 'ember', 'gust'].includes(s.look) && chance(0.55)) {
+        this.add({ kind: s.look === 'ice' ? 'shard' : 'glow', x: s.x, y: s.y + rand(-6, 6), z: s.z - 1, color: hue({ pearl: 'boba', ice: 'mango', pancake: 'scallion', pickle: 'tofu', oil: 'drum', junk: 'trash', ember: 'fire', gust: 'bag' }[s.look])[1], size: s.look === 'ice' ? 5 : 10, life: 16, spin: 0.1 });
       }
     }
     for (const p of this.parts) {
@@ -165,6 +174,7 @@ export class Effects {
     for (const m of this.marks) m.age += dt;
     this.marks = this.marks.filter(m => m.age < m.life);
     this.shake *= 0.86 ** dt; this.flash *= 0.8 ** dt;
+    if (this.notice && (this.notice.age += dt) > this.notice.life) this.notice = null;
     if (this.banner && (this.banner.age += dt) > this.banner.life) this.banner = null;
   }
 
@@ -182,7 +192,7 @@ export class Effects {
     }
     for (const s of view.shots) {
       if (!s.r) continue;
-      const fade = Math.min(1, s.life / 30, s.age / 6), col = hue({ stink: 'tofu', fire: 'fire', oilpool: 'drum', geyser: 'broth', spike: 'mango', quake: 'cutlet' }[s.look]);
+      const fade = Math.min(1, s.life / 30, s.age / 6), col = hue({ stink: 'tofu', fire: 'fire', oilpool: 'drum', geyser: 'broth', spike: 'mango', quake: 'cutlet', flame: 'fire' }[s.look]);
       spot(s, () => {
         c.scale(1, 0.36);
         if (s.look === 'oilpool') { c.globalAlpha = 0.85 * fade; blob(c, '#4d4a1c', oval(0, 0, s.r, s.r)); blob(c, '#7d7429', oval(-s.r * 0.2, -s.r * 0.2, s.r * 0.6, s.r * 0.5), 0); }
@@ -233,6 +243,17 @@ export class Effects {
       c.closePath(); c.fill(); if (s > 4) c.stroke();
     }
     c.globalCompositeOperation = 'source-over';
+  }
+
+  // Level title at the start, and a warning when a boss arrives.
+  drawNotice(c, view) {
+    const n = this.notice; if (!n || this.banner) return;
+    const a = Math.min(1, n.age / 10, (n.life - n.age) / 18), pop = 1 + 0.4 * Math.max(0, 1 - n.age / 10), lv = LEVELS[view.level], quest = view.mode === 'quest';
+    const [big, small] = n.boss ? [KINDS[n.boss].name, '頭目出現！'] : n.wave === 1 && quest ? [lv.name, `第 ${view.level + 1} 關　${DIFFS[view.diff].name}`] : [`第 ${n.wave} 波`, ''];
+    c.save(); c.globalAlpha = a; c.translate(VW / 2, 206); c.scale(pop, pop); c.textAlign = 'center'; c.lineJoin = 'round'; c.strokeStyle = INK;
+    c.font = `900 ${small ? 54 : 38}px ${FONT}`; c.lineWidth = 13; c.strokeText(big, 0, 0); c.fillStyle = n.boss ? '#ff6b4d' : '#ffd34d'; c.fillText(big, 0, 0);
+    c.font = `900 22px ${FONT}`; c.lineWidth = 8; c.strokeText(small, 0, -56); c.fillStyle = '#fffbe8'; c.fillText(small, 0, -56);
+    c.restore();
   }
 
   // Name card and portrait when someone unleashes an ultimate.
@@ -306,6 +327,15 @@ export function drawShot(c, s) {
       const a = Math.min(1, s.life / 25) * grow;
       stamp(c, '#ff8a30', 0, -12, 46, 0.45 * a); c.globalAlpha = 1;
       for (let i = 0; i < 4; i++) { const h = (26 + 12 * Math.sin(s.age * 0.3 + i * 2)) * a, x = -24 + i * 16; for (const [col, z] of [['#e0402a', 1], ['#ff9a33', 0.72], ['#fff3a8', 0.4]]) { c.fillStyle = col; c.beginPath(); c.moveTo(x - 10 * z, 0); c.quadraticCurveTo(x - 11 * z, -h * 0.5 * z, x + Math.sin(s.age * 0.2 + i) * 4, -h * z * 1.3); c.quadraticCurveTo(x + 11 * z, -h * 0.5 * z, x + 10 * z, 0); c.fill(); } }
+      break;
+    }
+    case 'gust': c.scale(s.dir, 1); c.lineCap = 'round'; for (const [col, w] of [['#5b7f95', 8], ['#eaf8ff', 4]]) { c.strokeStyle = col; c.lineWidth = w; for (const [y, q] of [[-11, 17], [0, 22], [11, 14]]) { c.beginPath(); c.moveTo(-q, y); c.quadraticCurveTo(q * 0.4, y - 7, q, y + Math.sin(s.age * 0.4 + y) * 3); c.stroke(); } } break;
+    case 'junk': c.rotate(r * 0.4); blob(c, '#7a8a4a', rr(-15, -13, 30, 27, 5)); blob(c, '#c3ccd6', rr(-10, -20, 13, 14, 3), 2.5); blob(c, '#c9905a', poly([[2, 3], [17, -3], [18, 12], [5, 16]]), 2.5); break;
+    case 'ember': stamp(c, '#ff9a33', 0, 0, 38, 0.8); c.globalAlpha = 1; blob(c, '#e0402a', oval(0, 0, 15, 17)); blob(c, '#fff3a8', oval(1, 4, 7, 8), 0); break;
+    case 'flame': {
+      const h = Math.sin(Math.min(1, s.age / 24) * 3.14) * 105;
+      stamp(c, '#ff8a30', 0, -h * 0.4, 60, 0.5); c.globalAlpha = 1;
+      for (const [col, z] of [['#e0402a', 1], ['#ff9a33', 0.7], ['#fff3a8', 0.38]]) { c.fillStyle = col; c.beginPath(); c.moveTo(-24 * z, 2); c.quadraticCurveTo(-30 * z, -h * 0.5 * z, Math.sin(s.age * 0.5) * 8, -h * z * 1.15); c.quadraticCurveTo(30 * z, -h * 0.5 * z, 24 * z, 2); c.fill(); }
       break;
     }
     case 'geyser': {

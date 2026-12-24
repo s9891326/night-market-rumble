@@ -1,5 +1,6 @@
 // Fight simulation. No DOM or network access: the host runs it, tests run it in Node.
 import { KINDS, moveOf } from './fighters.js';
+import { LEVELS, DIFFS, ITEMS } from './levels.js';
 
 export const W = 1800;   // arena width
 export const DEPTH = 190; // walkable depth
@@ -10,7 +11,7 @@ const GRAV = 0.55, MAX_MP = 100, GUARD = 60, PEST_TEAM = 99, DAZE = 75; // damag
 const FREE = new Set(['idle', 'walk', 'run', 'guard']);
 const ACTIONS = B.A | B.J | B.S1 | B.S2 | B.S3 | B.S4, BUFFER = 10; // ticks an early press is remembered
 
-const WAVES = [
+const SURVIVAL = [
   { roach: 3 }, { roach: 3, rat: 1 }, { rat: 3 }, { roach: 4, rat: 2 }, { drum: 1, roach: 2 },
 ];
 
@@ -18,19 +19,25 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Sim {
   // players: [{ slot, kind, team, bot }]
-  constructor({ mode = 'ffa', stage = 0, players, seed = 1 }) {
+  constructor({ mode = 'ffa', stage = 0, players, seed = 1, level = 0, diff = 'normal' }) {
+    this.level = mode === 'quest' ? LEVELS[level] : null;
+    this.levelNo = level; this.diffId = diff; this.diff = DIFFS[diff];
+    this.pve = mode === 'coop' || mode === 'quest';
+    this.waves = this.level?.waves || SURVIVAL;
+    this.falls = 0; this.stars = 0; this.hazardClock = 300;
+    if (this.level) stage = this.level.stage;
     Object.assign(this, { mode, stage, t: 0, wave: 0, over: false, winner: null, seed: seed >>> 0 });
     this.nextId = 1;
     this.fighters = []; this.shots = []; this.items = []; this.events = [];
     this.waveGap = 0; this.itemClock = 420; this.pause = 0;
     players.forEach((p, i) => {
-      const team = mode === 'coop' ? 0 : mode === 'team' ? p.team : p.slot + 1;
-      const x = mode === 'coop' ? 500 + i * 70 : W / 2 + (i - (players.length - 1) / 2) * 210;
+      const team = this.pve ? 0 : mode === 'team' ? p.team : p.slot + 1;
+      const x = this.pve ? 500 + i * 70 : W / 2 + (i - (players.length - 1) / 2) * 210;
       const f = this.spawn(p.kind, team, x, 40 + (i % 3) * 55, p.slot, !!p.bot);
       f.face = x < W / 2 ? 1 : -1;
     });
     this.playerCount = players.length;
-    if (mode === 'coop') this.nextWave();
+    if (this.pve) this.nextWave();
   }
 
   rnd() { // mulberry32
@@ -44,7 +51,7 @@ export class Sim {
     const k = KINDS[kind];
     const f = { id: this.nextId++, kind, team, slot, bot, x, z, y: 0, vx: 0, vz: 0, vy: 0, face: 1,
       st: 'idle', mv: '', t: 0, hp: k.hp, maxHp: k.hp, mp: 50, guard: GUARD, frozen: 0, poison: 0,
-      poisonBy: 0, armor: 0, inv: 60, held: 0, chain: 0, chainT: 0, tapDir: 0, tapT: 0, hits: {},
+      poisonBy: 0, armor: 0, pow: 0, haste: 0, inv: 60, held: 0, chain: 0, chainT: 0, tapDir: 0, tapT: 0, hits: {},
       buf: 0, bufT: 0, daze: 0, kos: 0, ai: { wait: 0, mask: 0, skill: 60 } };
     this.fighters.push(f);
     return f;
@@ -55,17 +62,47 @@ export class Sim {
 
   nextWave() {
     this.wave++;
-    const extra = this.playerCount - 2; // one fewer of each when playing alone
-    for (const [kind, n] of Object.entries(WAVES[this.wave - 1])) {
-      const count = KINDS[kind].boss ? n : Math.max(1, n + extra);
+    const extra = this.playerCount - 2 + this.diff.extra; // one fewer of each when playing alone
+    for (const [kind, n] of Object.entries(this.waves[this.wave - 1])) {
+      const count = KINDS[kind].boss ? n : clamp(n + extra, 1, 7);
       for (let i = 0; i < count; i++) {
         const right = i % 2 === 0;
         const f = this.spawn(kind, PEST_TEAM, right ? W - 40 - i * 25 : 40 + i * 25, this.rnd() * DEPTH);
-        if (KINDS[kind].boss) f.hp = f.maxHp = Math.round(f.hp * (this.playerCount === 1 ? 0.55 : 0.45 + 0.35 * this.playerCount));
+        this.toughen(f);
         f.face = right ? -1 : 1;
       }
     }
-    this.emit('wave', W / 2, 0, 0, this.wave);
+    const boss = Object.keys(this.waves[this.wave - 1]).find(k => KINDS[k].boss);
+    this.emit('wave', W / 2, 0, 0, this.wave, boss || '');
+  }
+
+  toughen(f) {
+    const crowd = !KINDS[f.kind].boss ? 1 : this.playerCount === 1 ? 0.55 : 0.45 + 0.35 * this.playerCount;
+    f.hp = f.maxHp = Math.round(f.hp * crowd * this.diff.hp);
+  }
+
+  powerOf(f) { return KINDS[f.kind].power * (f.pow > 0 ? 1.4 : 1) * (this.pve && f.team === PEST_TEAM ? this.diff.dmg : 1); }
+
+  // Debris from above. It aims near a random player, and its shadow gives a warning.
+  stepHazard() {
+    if (!this.level?.hazard || --this.hazardClock > 0) return;
+    this.hazardClock = 150 + Math.floor(this.rnd() * 110);
+    const alive = this.fighters.filter(f => f.team === 0 && f.st !== 'ko');
+    if (!alive.length) return;
+    const f = alive[Math.floor(this.rnd() * alive.length)], fire = this.level.hazard === 'fire';
+    this.shots.push({ id: this.nextId++, owner: 0, team: PEST_TEAM, look: fire ? 'ember' : 'oil', x: clamp(f.x + (this.rnd() - 0.5) * 160, 30, W - 30),
+      y: 420, z: clamp(f.z + (this.rnd() - 0.5) * 60, 0, DEPTH), vx: 0, vy: -1, vz: 0, dir: 1, age: 0, r: 0, life: 200, power: this.diff.dmg, hits: {},
+      spec: { grav: 0.12, dmg: 10, r: 18, burst: 66, launch: [4, 7], el: fire ? 'fire' : 'drum' } });
+  }
+
+  dropLoot(x, z, look) {
+    if (this.items.length >= 8) return;
+    this.items.push({ id: this.nextId++, look: look || this.pickLoot(), x: clamp(x, 40, W - 40), z, y: 50, vx: (this.rnd() - 0.5) * 3, vy: 6, by: 0, life: 1500 });
+  }
+  pickLoot() {
+    const list = Object.entries(ITEMS); let n = this.rnd() * list.reduce((s, [, i]) => s + i.weight, 0);
+    for (const [k, i] of list) if ((n -= i.weight) < 0) return k;
+    return 'soda';
   }
 
   // inputs: { [slot]: { h: held bits, p: newly pressed bits } }
@@ -84,6 +121,7 @@ export class Sim {
     for (const f of this.fighters) this.strike(f);
     this.stepShots();
     this.stepItems();
+    if (!this.over) this.stepHazard();
     this.fighters = this.fighters.filter(f => f.slot >= 0 || f.st !== 'ko' || f.t < 90);
     if (!this.over) this.judge();
   }
@@ -105,6 +143,8 @@ export class Sim {
     f.t++;
     if (f.inv > 0) f.inv--;
     if (f.armor > 0) f.armor--;
+    if (f.pow > 0) f.pow--;
+    if (f.haste > 0) f.haste--;
     if (f.chainT > 0 && --f.chainT === 0) f.chain = 0;
     if (f.tapT > 0) f.tapT--;
     if (p & ACTIONS) { f.buf = p & ACTIONS; f.bufT = BUFFER; } else if (f.bufT > 0) f.bufT--;
@@ -117,7 +157,7 @@ export class Sim {
 
     const dx = (h & B.R ? 1 : 0) - (h & B.L ? 1 : 0);
     const dz = (h & B.D ? 1 : 0) - (h & B.U ? 1 : 0);
-    const speed = KINDS[f.kind].speed;
+    const speed = KINDS[f.kind].speed * (f.haste > 0 ? 1.35 : 1);
 
     if (FREE.has(f.st)) {
       if (f.bufT > 0) { p |= f.buf; f.bufT = 0; }
@@ -184,7 +224,7 @@ export class Sim {
 
   addShot(f, o) {
     this.shots.push({ id: this.nextId++, owner: f.id, team: f.team, x: f.x, y: 0, z: f.z, vx: 0, vy: 0, vz: 0,
-      dir: f.face, age: 0, r: 0, power: KINDS[f.kind].power, hits: {}, ...o });
+      dir: f.face, age: 0, r: 0, power: this.powerOf(f), hits: {}, ...o });
   }
 
   // A pop strikes once around a point on the ground, then lingers for show.
@@ -202,6 +242,13 @@ export class Sim {
       if (i >= 0 && i < m.rain.n) {
         this.addShot(f, { look: s.look, x: clamp(f.x + f.face * m.rain.ahead + (this.rnd() - 0.5) * m.rain.spread, 20, W - 20), y: 330,
           z: clamp(f.z + (this.rnd() - 0.5) * 90, 0, DEPTH), vx: f.face * 0.8, vy: -5, life: s.life, spec: s });
+      }
+    }
+    if (m.summon && f.t === m.summon.at) {
+      for (let i = 0; i < m.summon.n; i++) {
+        const o = this.spawn(m.summon.kind, f.team, clamp(f.x + (i % 2 ? -90 : 90), 40, W - 40), this.rnd() * DEPTH);
+        this.toughen(o); o.minion = true;
+        this.emit('skill', o.x, 40, o.z, 0, o.kind);
       }
     }
     if (m.fan?.at.includes(f.t)) {
@@ -281,7 +328,7 @@ export class Sim {
   }
 
   // Returns true if the attack connected, including against a guard.
-  hit(o, src, m, dir, power = KINDS[src.kind].power) {
+  hit(o, src, m, dir, power = this.powerOf(src)) {
     if (o.inv > 0 || o.st === 'ko' || o.st === 'down') return false;
     let dmg = m.dmg * power;
     if (o.st === 'guard' && o.face === -dir && !o.frozen) {
@@ -299,6 +346,7 @@ export class Sim {
     if (o.armor > 0) dmg *= 0.6;
     this.emit(m.launch ? 'smash' : 'hit', o.x - dir * 12, 48 + o.y, o.z, Math.round(dmg), m.el || src.kind);
     src.mp = Math.min(MAX_MP, src.mp + 4);
+    if (m.drain) src.hp = Math.min(src.maxHp, src.hp + dmg * m.drain);
     this.drain(o, dmg, src.id);
     if (o.st === 'ko') { o.vx = dir * 5; o.vy = 6; return true; }
     if (boss && o.st !== 'hurt' && (o.daze += dmg) >= DAZE) {
@@ -320,7 +368,10 @@ export class Sim {
     if (f.st === 'ko') return;
     f.hp -= dmg;
     if (f.hp > 0) return;
-    f.hp = 0; f.frozen = f.poison = f.armor = 0;
+    f.hp = 0; f.frozen = f.poison = f.armor = f.pow = f.haste = 0;
+    if (f.slot >= 0) this.falls++;
+    else if (KINDS[f.kind].boss) for (const look of ['bun', 'tea', this.pickLoot()]) this.dropLoot(f.x + (this.rnd() - 0.5) * 120, f.z, look);
+    else if (!f.minion && this.rnd() < this.diff.drop) this.dropLoot(f.x, f.z);
     if (f.held) this.dropItem(f);
     this.set(f, 'ko');
     const by = this.fighters.find(o => o.id === byId);
@@ -386,27 +437,29 @@ export class Sim {
     }
   }
 
-  // Items: stools can be thrown, marble soda restores health and energy.
   stepItems() {
     if (--this.itemClock <= 0 && !this.over) {
-      this.itemClock = 540 + Math.floor(this.rnd() * 300);
-      if (this.items.length < 4) {
-        this.items.push({ id: this.nextId++, look: this.rnd() < 0.55 ? 'stool' : 'soda',
-          x: 120 + this.rnd() * (W - 240), z: this.rnd() * DEPTH, y: 320, vx: 0, vy: 0, by: 0 });
+      this.itemClock = (this.pve ? 800 : 500) + Math.floor(this.rnd() * 300);
+      if (this.items.length < 5) {
+        this.items.push({ id: this.nextId++, look: this.pickLoot(), x: 120 + this.rnd() * (W - 240), z: this.rnd() * DEPTH, y: 320, vx: 0, vy: 0, by: 0, life: 1800 });
       }
     }
     for (const it of this.items) {
       const holder = it.by && this.fighters.find(f => f.id === it.by && f.held === it.id);
-      if (holder) { it.x = holder.x + holder.face * 14; it.z = holder.z; it.y = holder.y + 78; continue; }
+      if (holder) { it.x = holder.x + holder.face * 14; it.z = holder.z; it.y = holder.y + 112; continue; }
       it.by = 0;
+      if (--it.life <= 0) { it.gone = true; continue; }
       if (it.y <= 0 && !it.vx) continue;
       it.x = clamp(it.x + it.vx, 20, W - 20); it.y += it.vy; it.vy -= 0.4;
       if (it.team !== undefined) {
         const src = this.fighters.find(f => f.id === it.from);
         for (const o of this.fighters) {
           if (!src || o.team === it.team || Math.abs(o.x - it.x) > 34 || Math.abs(o.z - it.z) > 28 || it.y > o.y + 90) continue;
-          if (this.hit(o, src, { dmg: 14, launch: [5, 6] }, Math.sign(it.vx), 1)) { it.gone = true; break; }
+          const t = ITEMS[it.look].throw;
+          if (t.burst) { this.explode(it, src, t); break; }
+          if (this.hit(o, src, t, Math.sign(it.vx) || 1, src.pow > 0 ? 1.4 : 1)) { it.gone = true; break; }
         }
+        if (it.y <= 0 && !it.gone && src && ITEMS[it.look].throw.burst) this.explode(it, src, ITEMS[it.look].throw);
       }
       if (it.y <= 0) { it.y = 0; it.vx = it.vy = 0; it.team = undefined; }
     }
@@ -416,13 +469,22 @@ export class Sim {
   pickUp(f) {
     const it = this.items.find(i => !i.by && i.y < 10 && Math.abs(i.x - f.x) < 42 && Math.abs(i.z - f.z) < 28);
     if (!it) return false;
-    if (it.look === 'soda') {
+    const what = ITEMS[it.look];
+    if (!what.throw) {
       it.gone = true;
-      f.hp = Math.min(f.maxHp, f.hp + 25); f.mp = Math.min(MAX_MP, f.mp + 40);
-      this.emit('heal', f.x, 80, f.z, 25);
+      f.hp = Math.min(f.maxHp, f.hp + (what.hp || 0)); f.mp = Math.min(MAX_MP, f.mp + (what.mp || 0));
+      for (const k of ['pow', 'haste', 'armor']) if (what[k]) f[k] = Math.max(f[k], what[k]);
+      if (what.hp) this.emit('heal', f.x, 80, f.z, what.hp);
+      this.emit('item', f.x, 80, f.z, 0, it.look);
     } else { it.by = f.id; f.held = it.id; this.emit('jump', f.x, 40, f.z); }
     this.set(f, 'idle');
     return true;
+  }
+
+  explode(it, src, t) {
+    it.gone = true;
+    this.emit('burst', it.x, Math.max(0, it.y), it.z, t.burst, t.el);
+    this.blast({ x: it.x, z: it.z, team: it.team, dir: 1, power: src.pow > 0 ? 1.4 : 1 }, t, src, t.burst);
   }
 
   throwItem(f) {
@@ -442,7 +504,7 @@ export class Sim {
     if (f.st === 'ko' || this.over) return none;
     if (ai.skill > 0) ai.skill--;
     if (--ai.wait > 0) return { h: ai.mask & 15, p: 0 };
-    ai.wait = 5 + Math.floor(this.rnd() * 7);
+    ai.wait = Math.round((5 + this.rnd() * 7) * (this.pve && f.team === PEST_TEAM ? this.diff.think : 1));
     let foe = null, best = 1e9;
     for (const o of this.fighters) {
       if (o.team === f.team || o.st === 'ko') continue;
@@ -464,6 +526,7 @@ export class Sim {
       for (const [id, bit] of SKILLS) {
         const m = k[id];
         if (!m || f.mp < m.cost) continue;
+        if (m.summon && this.fighters.filter(o => o.team === f.team && o.st !== 'ko').length > 4) continue;
         if (m.heal ? f.hp < f.maxHp * 0.6 : m.armor ? !f.armor && best < 260 : Math.abs(dx) < range(m)) usable.push(bit);
       }
       if (usable.length && this.rnd() < 0.45) {
@@ -484,10 +547,13 @@ export class Sim {
 
   judge() {
     const alive = this.fighters.filter(f => f.st !== 'ko');
-    if (this.mode === 'coop') {
+    if (this.pve) {
       if (!alive.some(f => f.team === 0)) { this.finish(-1); return; }
       if (alive.some(f => f.team === PEST_TEAM)) return;
-      if (this.wave >= WAVES.length) { this.finish(0); return; }
+      if (this.wave >= this.waves.length) {
+        if (this.level) this.stars = 1 + (this.falls === 0 ? 1 : 0) + (this.t < this.level.par * 60 ? 1 : 0);
+        this.finish(0); return;
+      }
       if (++this.waveGap < 150) return;
       this.waveGap = 0;
       for (const f of this.fighters) {
@@ -508,21 +574,21 @@ export class Sim {
   pack() {
     const r = v => Math.round(v * 10) / 10;
     return {
-      t: this.t, m: this.mode, g: this.stage, w: this.wave, o: this.over ? 1 : 0, v: this.winner,
+      t: this.t, m: this.mode, g: this.stage, w: this.wave, n: this.waves.length, l: this.levelNo, d: this.diffId, r: this.stars, o: this.over ? 1 : 0, v: this.winner,
       f: this.fighters.map(f => [f.id, f.kind, f.slot, f.team, r(f.x), r(f.y), r(f.z), f.face, f.st, f.mv, f.t,
-        Math.ceil(f.hp), f.maxHp, Math.floor(f.mp), f.frozen ? 1 : 0, f.poison ? 1 : 0, f.armor ? 1 : 0, f.inv ? 1 : 0, f.kos]),
+        Math.ceil(f.hp), f.maxHp, Math.floor(f.mp), f.frozen ? 1 : 0, f.poison ? 1 : 0, f.armor ? 1 : 0, f.inv ? 1 : 0, f.kos, f.pow ? 1 : 0, f.haste ? 1 : 0]),
       s: this.shots.map(s => [s.id, s.look, r(s.x), r(s.y), r(s.z), s.dir, s.life, s.age, s.r]),
       i: this.items.map(i => [i.id, i.look, r(i.x), r(i.y), r(i.z)]),
     };
   }
 }
 
-const F_KEYS = ['id', 'kind', 'slot', 'team', 'x', 'y', 'z', 'face', 'st', 'mv', 't', 'hp', 'maxHp', 'mp', 'frozen', 'poison', 'armor', 'inv', 'kos'];
+const F_KEYS = ['id', 'kind', 'slot', 'team', 'x', 'y', 'z', 'face', 'st', 'mv', 't', 'hp', 'maxHp', 'mp', 'frozen', 'poison', 'armor', 'inv', 'kos', 'pow', 'haste'];
 const S_KEYS = ['id', 'look', 'x', 'y', 'z', 'dir', 'life', 'age', 'r'];
 const named = (keys, row) => Object.fromEntries(keys.map((k, i) => [k, row[i]]));
 
 export function unpack(p) {
-  return { t: p.t, mode: p.m, stage: p.g, wave: p.w, over: !!p.o, winner: p.v,
+  return { t: p.t, mode: p.m, stage: p.g, wave: p.w, waves: p.n, level: p.l, diff: p.d, stars: p.r, over: !!p.o, winner: p.v,
     fighters: p.f.map(a => named(F_KEYS, a)), shots: p.s.map(a => named(S_KEYS, a)),
     items: p.i.map(a => named(['id', 'look', 'x', 'y', 'z'], a)) };
 }

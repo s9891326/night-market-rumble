@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Sim, B, W, DEPTH, unpack, blend } from '../src/sim.js';
-import { PLAYABLE, KINDS } from '../src/fighters.js';
+import { PLAYABLE, KINDS, STAGES } from '../src/fighters.js';
+import { LEVELS, DIFFS, ITEMS } from '../src/levels.js';
 
 const duel = (a = 'boba', b = 'tofu', gap = 45) => {
   const s = new Sim({ players: [{ slot: 0, kind: a }, { slot: 1, kind: b }] });
@@ -161,4 +162,51 @@ test('views survive JSON and blend between snapshots', () => {
   idle(s, 2, { 0: { h: B.R, p: 0 } });
   const mid = blend(a, unpack(s.pack()), 0.5).fighters[0].x;
   assert.ok(mid > x0 && mid < p.x);
+});
+
+const quest = (level, diff = 'easy', n = 3, seed = 5) => new Sim({ mode: 'quest', level, diff, seed, players: PLAYABLE.slice(0, n).map((kind, slot) => ({ slot, kind, bot: true })) });
+
+test('every level uses known enemies and a real stage, and can be finished', () => {
+  LEVELS.forEach((l, i) => {
+    assert.ok(STAGES[l.stage], `stage of level ${i + 1}`);
+    for (const w of l.waves) for (const k of Object.keys(w)) assert.ok(KINDS[k], `${k} in level ${i + 1}`);
+    assert.equal(!!l.boss, i % 3 === 2);
+    const s = quest(i);
+    while (!s.over && s.t < 60 * 300) { s.step({}); s.events.length = 0; }
+    assert.equal(s.winner, 0, `level ${i + 1} cleared`);
+    assert.ok(s.stars >= 1 && s.stars <= 3);
+  });
+});
+
+test('harder settings mean tougher and more enemies', () => {
+  const total = d => quest(0, d).fighters.filter(f => f.slot < 0).reduce((n, f) => n + f.maxHp, 0);
+  assert.ok(total('easy') < total('normal') && total('normal') < total('hard'));
+  assert.equal(Object.keys(DIFFS).length, 3);
+});
+
+test('losing a level gives no stars', () => {
+  const s = quest(11, 'hard', 1);
+  s.fighters.filter(f => f.slot === 0).forEach(f => { f.hp = 1; f.bot = false; });
+  while (!s.over && s.t < 60 * 120) s.step({});
+  assert.equal(s.winner, -1);
+  assert.equal(s.stars, 0);
+});
+
+test('every pick-up does what it promises', () => {
+  for (const [look, what] of Object.entries(ITEMS)) {
+    const [s, p, q] = duel('boba', 'tofu', 150);
+    Object.assign(p, { hp: 40, mp: 0 });
+    s.items.push({ id: 900, look, x: p.x, z: p.z, y: 0, vx: 0, vy: 0, by: 0, life: 999 });
+    press(s, 0, B.A);
+    if (what.throw) {
+      assert.equal(p.held, 900, look);
+      press(s, 0, B.A); idle(s, 60);
+      assert.ok(q.hp < q.maxHp, `${look} hurts`);
+    } else {
+      assert.equal(p.hp, 40 + (what.hp || 0), look);
+      assert.ok(p.mp >= (what.mp || 0));
+      for (const k of ['pow', 'haste', 'armor']) assert.equal(p[k] > 0, !!what[k], `${look} ${k}`);
+    }
+    assert.equal(s.items.length, 0, `${look} is used up`);
+  }
 });

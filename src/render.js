@@ -4,6 +4,9 @@ import { W, DEPTH } from './sim.js';
 import { KINDS, STAGES, moveOf } from './fighters.js';
 import { LOOKS, drawCharacter } from './characters.js';
 import { drawPest } from './pests.js';
+import { NEW_PESTS, drawNewPest } from './pests2.js';
+import { drawItem } from './items.js';
+import { LEVELS, DIFFS } from './levels.js';
 import { VW, VH, FLOOR, paintStage, drawStageLive } from './stages.js';
 import { INK, blob, rr, oval, poly } from './draw.js';
 import { Effects, drawTrail, drawShot } from './effects.js';
@@ -52,7 +55,7 @@ function poseOf(f) {
       else if (m.multi && !m.radius) { const q = Math.floor(t / 4) % 2; P.af = q ? [62, -52] : [16, -44]; P.ab = q ? [12, -44] : [56, -40]; P.lean = 0.22; P.cell = 3; }
       else if (m.multi) { P.spin = t * 0.5; P.cell = 5; }
       else if (m.land) { P.af = t < 46 ? [18, -92] : [30, -20]; P.ab = t < 46 ? [-16, -90] : [-26, -20]; P.lf = t < 46 ? [12, -14] : [16, 0]; P.lb = t < 46 ? [-10, -10] : [-16, 0]; P.lean = 0; P.cell = t < 46 ? 6 : 5; }
-      else if (m.rain || m.pull || m.line || m.fan) { P.af = [26, -80 + s(t * 0.4) * 5]; P.ab = [-20, -78 - s(t * 0.4) * 5]; P.lean = -0.06; P.cell = 5; }
+      else if (m.rain || m.summon || m.pull || m.line || m.fan) { P.af = [26, -80 + s(t * 0.4) * 5]; P.ab = [-20, -78 - s(t * 0.4) * 5]; P.lean = -0.06; P.cell = 5; }
       else if (m.rise) { P.af = [16, -88]; P.lean = 0; P.cell = 5; }
       else if (f.mv === 'a2') { P.ab = [18 + 38 * k, -46]; P.af = [14, -40]; }
       else { P.af = [22 + 38 * k, -48]; if (m.cost) P.cell = 5; }
@@ -75,7 +78,7 @@ export function drawFighter(c, f) {
   } else {
     if (p.spin) { const cy = f.st === 'ko' || f.st === 'down' ? 0 : -48; c.translate(0, cy); c.rotate(p.spin); c.translate(0, cy === 0 ? 0 : 48); }
     if (LOOKS[f.kind]) { drawCharacter(c, f.kind, p, f.t); c.restore(); return; }
-    drawPest(c, f.kind, p, f.t);
+    (NEW_PESTS.has(f.kind) ? drawNewPest : drawPest)(c, f.kind, p, f.t);
   }
   c.restore();
 }
@@ -104,13 +107,6 @@ function backdrop(i) {
 }
 
 // ---------- props ----------
-function drawItem(c, i) {
-  if (i.look === 'stool') {
-    for (const x of [-13, 8]) blob(c, '#c23a32', rr(x, -24, 7, 24, 2), 3);
-    blob(c, '#e4553d', rr(-18, -32, 36, 11, 4));
-  } else { blob(c, '#7fd0e8', c2 => { c2.moveTo(-9, 0); c2.lineTo(-9, -22); c2.quadraticCurveTo(-3, -26, -5, -36); c2.lineTo(6, -36); c2.quadraticCurveTo(4, -26, 10, -22); c2.lineTo(10, 0); c2.closePath(); }); blob(c, '#fff', oval(0, -20, 4, 4), 2); }
-}
-
 export class Renderer {
   constructor(canvas) { this.cv = canvas; this.c = canvas.getContext('2d'); this.fx = new Effects(); this.cam = null; }
 
@@ -153,7 +149,7 @@ export class Renderer {
     for (const i of view.items) shadow(i, 14);
     const all = [...view.fighters.map(e => ({ e, k: 0 })), ...view.items.map(e => ({ e, k: 1 })), ...view.shots.map(e => ({ e, k: 2 }))].sort((a, b) => a.e.z - b.e.z);
     for (const { e, k } of all) at(e, () => {
-      if (k === 1) return drawItem(c, e);
+      if (k === 1) return drawItem(c, e.look, view.t, e.y < 5);
       if (k === 2) return drawShot(c, e);
       if (e.inv && e.st !== 'ko' && view.t % 8 < 3) c.globalAlpha = 0.45;
       if (e.st === 'ko' && e.slot < 0) c.globalAlpha = Math.max(0, 1 - e.t / 90);
@@ -162,10 +158,12 @@ export class Renderer {
       c.globalAlpha = 1;
       const h = 108 * (KINDS[e.kind].size || 1);
       if (e.armor) { c.globalAlpha = 0.12 + 0.05 * Math.sin(view.t * 0.2); blob(c, '#ffc23d', oval(0, -52, 48, 62), 0); c.globalAlpha = 0.9; c.strokeStyle = '#fff2b8'; c.lineWidth = 3.5; c.beginPath(); c.ellipse(0, -52, 48, 62, 0, 0, 7); c.stroke(); c.globalAlpha = 1; }
+      if (e.pow || e.haste) { const marks = [e.pow && ['攻', '#ff6b4d'], e.haste && ['速', '#5fd3c6']].filter(Boolean); marks.forEach(([s, col], i) => { const mx = (i - (marks.length - 1) / 2) * 22; blob(c, col, oval(mx, -h - 30, 9, 9), 2.5); c.font = '900 12px "Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(s, mx, -h - 26); }); }
       if (e.frozen) { c.globalAlpha = 0.6; blob(c, '#c9ecff', poly([[-34, 2], [-38, -60], [-18, -102], [20, -106], [38, -64], [34, 2]])); c.globalAlpha = 0.9; blob(c, '#ffffff', poly([[-26, -8], [-30, -58], [-20, -84], [-20, -12]]), 0); c.globalAlpha = 1; }
       if (e.st === 'guard') { c.lineCap = 'round'; for (const [q, col, w] of [[44, '#5aa0dc', 9], [44, '#e4f5ff', 4], [53, '#bfe6ff88', 3]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(0, -48, q, e.face > 0 ? -0.9 : Math.PI - 0.9, e.face > 0 ? 0.9 : Math.PI + 0.9); c.stroke(); } }
       if (e.st === 'ko') return;
       if (e.slot < 0) {
+        if (KINDS[e.kind].boss) return; // bosses have the large bar at the top
         const w = 44 * (KINDS[e.kind].size || 1);
         c.fillStyle = INK; c.fillRect(-w / 2 - 2, -h - 12, w + 4, 8); c.fillStyle = '#e4553d'; c.fillRect(-w / 2, -h - 10, w * e.hp / e.maxHp, 4);
       } else {
@@ -178,6 +176,7 @@ export class Renderer {
     c.restore();
     if (this.fx.banner || this.fx.flash) this.fx.drawBanner(c, icon(this.fx.banner?.kind || 'boba'));
     this.hud(view, names, me);
+    this.fx.drawNotice(c, view);
   }
 
   hud(view, names, me) {
@@ -198,9 +197,17 @@ export class Renderer {
       if (full && f.st !== 'ko') { c.font = `900 12px "Noto Sans TC","Microsoft JhengHei",sans-serif`; c.textAlign = 'right'; c.lineWidth = 4; c.strokeStyle = INK; c.strokeText('大招！', x + 42 + bar, y + 41); c.fillStyle = '#ffd34d'; c.fillText('大招！', x + 42 + bar, y + 41); }
       c.globalAlpha = 1;
     });
-    if (view.mode === 'coop' && !this.fx.banner) {
+    const boss = view.fighters.find(f => KINDS[f.kind].boss && f.st !== 'ko');
+    if (boss && !this.fx.banner) {
+      const bw = 420, x = (VW - bw) / 2, y = 104;
+      blob(c, INK, rr(x - 4, y - 4, bw + 8, 20, 8), 0); blob(c, '#5b2230', rr(x, y, bw, 12, 5), 0);
+      if (boss.hp > 0) blob(c, '#ff5a45', rr(x, y, Math.max(8, bw * boss.hp / boss.maxHp), 12, 5), 0);
+      c.font = '900 15px "Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = INK;
+      c.strokeText(KINDS[boss.kind].name, VW / 2, y + 30); c.fillStyle = '#ffd3c4'; c.fillText(KINDS[boss.kind].name, VW / 2, y + 30);
+    }
+    if ((view.mode === 'coop' || view.mode === 'quest') && !this.fx.banner) {
       c.font = '900 20px "Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = INK;
-      const s = `第 ${view.wave} / 5 波`; c.strokeText(s, VW / 2, 92); c.fillStyle = '#ffd34d'; c.fillText(s, VW / 2, 92);
+      const s = `${view.mode === 'quest' ? `第 ${view.level + 1} 關　` : ''}第 ${view.wave} / ${view.waves} 波`; c.strokeText(s, VW / 2, 92); c.fillStyle = '#ffd34d'; c.fillText(s, VW / 2, 92);
     }
   }
 }

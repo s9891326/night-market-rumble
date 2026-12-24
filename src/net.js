@@ -2,8 +2,9 @@
 // and receive snapshots. PeerJS's public broker is used only to introduce peers.
 import { ALL_BITS } from './sim.js';
 import { PLAYABLE, MODES, STAGES } from './fighters.js';
+import { LEVELS, DIFFS } from './levels.js';
 
-const PREFIX = 'nmrumble-v3-';
+const PREFIX = 'nmrumble-v4-';
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const MAX_PLAYERS = 6;
 export const cleanName = n => (String(n ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 10) || '客人');
@@ -93,7 +94,7 @@ export class Guest {
           if (!d || typeof d !== 'object') return;
           if (d.k === 'full') fail('房間已滿，或比賽正在進行中。請稍後再加入。');
           else if (d.k === 'you') { clearTimeout(timer); this.slotted = true; this.beat = setInterval(() => this.pulse(), 1000); resolve(d.slot); }
-          else if (d.k === 'room' && Array.isArray(d.roster) && MODES[d.mode] && STAGES[d.stage]) this.on.room(d);
+          else if (d.k === 'room' && Array.isArray(d.roster) && MODES[d.mode] && STAGES[d.stage] && LEVELS[d.level] && Object.hasOwn(DIFFS, d.diff)) this.on.room(d);
           else if (d.k === 'snap' && d.s && STAGES[d.s.g]) this.on.snap(d.s, d.e || []);
           else if (d.k === 'pause') this.on.pause(typeof d.by === 'string' ? cleanName(d.by) : null);
           else if (d.k === 'pong') this.on.ping(Math.round(performance.now() - d.at));

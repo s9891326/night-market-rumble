@@ -1,5 +1,6 @@
 import { Sim, B, W, DEPTH, unpack, blend } from './sim.js';
 import { FIGHTERS, KINDS, PLAYABLE, STAGES, MODES } from './fighters.js';
+import { LEVELS, CHAPTERS, DIFFS } from './levels.js';
 import { Renderer, drawFighter, loadArt, slotColor, TEAM } from './render.js';
 import { Host, Guest, cleanName, cleanCode, MAX_PLAYERS } from './net.js';
 import * as audio from './audio.js';
@@ -8,7 +9,7 @@ const $ = id => document.getElementById(id);
 const show = id => { for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id; document.body.dataset.screen = id; };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
-const G = { role: null, me: 0, roster: [], mode: 'ffa', stage: 0, playing: false, paused: null, sim: null, host: null, guest: null, views: [], offset: null, events: [], shownOver: false };
+const G = { role: null, me: 0, roster: [], mode: 'quest', stage: 0, level: 0, diff: 'normal', playing: false, paused: null, sim: null, host: null, guest: null, views: [], offset: null, events: [], shownOver: false };
 const renderer = new Renderer($('game'));
 
 // ---------- input ----------
@@ -53,6 +54,21 @@ function setupTouch() {
   }
 }
 
+// ---------- progress ----------
+// Best stars per level, saved per difficulty in this browser.
+const progress = (() => {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('nmr-progress')) || {}; } catch { /* unreadable: start over */ }
+  return Object.fromEntries(Object.keys(DIFFS).map(d => [d, LEVELS.map((_, i) => Math.max(0, Math.min(3, Number(saved[d]?.[i]) || 0)))]));
+})();
+const unlocked = (diff, i) => i === 0 || progress[diff][i - 1] > 0;
+function record(diff, i, stars) {
+  if (stars <= progress[diff][i]) return;
+  progress[diff][i] = stars;
+  try { localStorage.setItem('nmr-progress', JSON.stringify(progress)); } catch { /* private mode: keep it for this visit */ }
+}
+const starText = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+
 // ---------- lobby ----------
 const myName = () => cleanName($('name').value);
 const freeSlot = () => { for (let i = 0; i < MAX_PLAYERS; i++) if (!G.roster.some(p => p.slot === i)) return i; return -1; };
@@ -67,7 +83,7 @@ const seat = (name, bot) => {
 };
 function share() {
   if (G.role !== 'host') return;
-  G.host?.send({ k: 'room', roster: G.roster, mode: G.mode, stage: G.stage, playing: G.playing });
+  G.host?.send({ k: 'room', roster: G.roster, mode: G.mode, stage: G.stage, level: G.level, diff: G.diff, playing: G.playing });
   drawLobby();
 }
 function pick(slot, kind, team) {
@@ -118,11 +134,28 @@ function drawLobby() {
   options('modes', Object.entries(MODES).map(([k, m]) => [k, m.name]), G.mode, v => { G.mode = v; });
   options('stages', STAGES.map((s, i) => [i, s.name]), G.stage, v => { G.stage = v; });
   $('modeHint').textContent = MODES[G.mode].hint;
+  const quest = G.mode === 'quest', pve = quest || G.mode === 'coop';
+  $('questBox').hidden = !quest; $('stageBoxPick').hidden = quest; $('diffBox').hidden = !pve;
+  options('diffs', Object.entries(DIFFS).map(([k, d]) => [k, d.name]), G.diff, v => { G.diff = v; while (!unlocked(v, G.level)) G.level--; });
+  $('diffHint').textContent = DIFFS[G.diff].hint;
+  if (quest) $('levels').replaceChildren(...CHAPTERS.map((c, n) => {
+    const row = el('div', 'chapter'); row.append(el('span', '', c));
+    LEVELS.slice(n * 3, n * 3 + 3).forEach((l, j) => {
+      const i = n * 3 + j, open = unlocked(G.diff, i), b = el('button', l.boss ? 'level boss' : 'level');
+      b.append(el('b', '', String(i + 1)), el('small', '', host && !open ? '未解鎖' : starText(progress[G.diff][i])));
+      b.title = l.name; b.setAttribute('aria-label', `第 ${i + 1} 關 ${l.name}`); b.setAttribute('aria-pressed', String(i === G.level));
+      b.disabled = !host || !open; b.onclick = () => { G.level = i; share(); }; row.append(b);
+    });
+    return row;
+  }));
+  const lv = LEVELS[G.level];
+  $('levelName').textContent = `第 ${G.level + 1} 關　${lv.name}${lv.boss ? '（頭目）' : ''}${lv.hazard ? '　小心掉落物！' : ''}`;
   $('teamPick').hidden = G.mode !== 'team';
   $('addBot').hidden = $('start').hidden = !host;
   $('addBot').disabled = G.roster.length >= MAX_PLAYERS;
+  $('addBot').textContent = pve ? '加入電腦隊友' : '加入電腦對手';
   const sides = new Set(G.roster.map(p => (G.mode === 'team' ? p.team : p.slot))).size;
-  const ready = G.mode === 'coop' || sides > 1;
+  const ready = pve || sides > 1;
   $('start').disabled = !ready;
   $('lobbyNote').textContent = !host ? '等待房主開打。' : ready ? '' : G.mode === 'team' ? '兩隊都要有人才能開打。' : '至少要兩位鬥士，可以加入電腦對手。';
 }
@@ -173,7 +206,7 @@ $('joinForm').onsubmit = e => {
   busy($('join'), '連線中…', async () => {
     const guest = new Guest({
       room: d => {
-        Object.assign(G, { roster: d.roster, mode: d.mode, stage: d.stage });
+        Object.assign(G, { roster: d.roster, mode: d.mode, stage: d.stage, level: d.level, diff: d.diff });
         if (d.playing && !G.playing) begin(); else if (!d.playing && G.playing) backToLobby(); else drawLobby();
       },
       snap: (s, ev) => {
@@ -199,6 +232,7 @@ $('quit').onclick = () => (G.role === 'host' ? endRound() : leave());
 $('pause').onclick = () => askPause(true);
 $('resume').onclick = () => askPause(false);
 $('again').onclick = () => endRound();
+$('next').onclick = () => { G.roster = G.roster.filter(p => !p.gone); if (G.sim.stars) G.level = Math.min(LEVELS.length - 1, G.level + 1); restart(); };
 $('addBot').onclick = () => { const n = G.roster.filter(p => p.bot).length; seat('電腦' + '一二三四五六'[n] + '號', true); share(); };
 $('red').onclick = () => choose(undefined, 1);
 $('blue').onclick = () => choose(undefined, 2);
@@ -219,9 +253,11 @@ function begin() {
   show('arena'); audio.startMusic();
 }
 function startRound() {
-  G.sim = new Sim({ mode: G.mode, stage: G.stage, players: G.roster, seed: crypto.getRandomValues(new Uint32Array(1))[0] });
+  G.sim = new Sim({ mode: G.mode, stage: G.stage, level: G.level, diff: G.diff, players: G.roster, seed: crypto.getRandomValues(new Uint32Array(1))[0] });
   G.events = []; begin(); share();
 }
+// Go straight into another level: guests need to see the lobby state change to start afresh.
+function restart() { G.playing = false; share(); startRound(); }
 function endRound() {
   G.sim = null; G.roster = G.roster.filter(p => !p.gone); backToLobby(); share();
 }
@@ -258,7 +294,16 @@ function announce(view) {
   if (G.shownOver) return;
   G.shownOver = true; $('pause').hidden = true;
   let text;
-  if (view.mode === 'coop') text = view.winner === 0 ? '守攤成功！' : '攤位失守了';
+  const quest = view.mode === 'quest', won = quest && view.winner === 0;
+  if (won) record(view.diff, view.level, view.stars);
+  $('stars').hidden = !won; $('starNote').hidden = !won; $('next').hidden = !quest || G.role !== 'host' || (won && view.level === LEVELS.length - 1);
+  if (won) {
+    $('stars').textContent = starText(view.stars);
+    $('starNote').textContent = `過關一顆星，全員沒有倒下加一顆，${LEVELS[view.level].par} 秒內完成再加一顆`;
+  }
+  $('next').textContent = won ? '下一關' : '再挑戰一次';
+  if (quest) text = !won ? '闖關失敗' : view.level === LEVELS.length - 1 ? `${DIFFS[view.diff].name}難度全破！` : `第 ${view.level + 1} 關過關！`;
+  else if (view.mode === 'coop') text = view.winner === 0 ? '守攤成功！' : '攤位失守了';
   else if (view.winner < 0) text = '平手！';
   else if (view.mode === 'team') text = view.winner === 1 ? '紅隊獲勝！' : '藍隊獲勝！';
   else text = `${G.roster.find(p => p.slot === view.winner - 1)?.name ?? ''} 獲勝！`;
@@ -302,7 +347,7 @@ function predict(view) {
   const free = !view.over && !real.frozen && ['idle', 'walk', 'run'].includes(real.st);
   const dx = free && !(held & B.G) ? !!(held & B.R) - !!(held & B.L) : 0;
   const dz = free && !(held & B.G) ? !!(held & B.D) - !!(held & B.U) : 0;
-  const run = real.st === 'run' && dx === real.face, speed = KINDS[real.kind].speed;
+  const run = real.st === 'run' && dx === real.face, speed = KINDS[real.kind].speed * (real.haste ? 1.35 : 1);
   m.x += dx * speed * (run ? 1.85 : 1) * dt; m.z += dz * speed * 0.68 * dt;
   const pull = Math.abs(real.x - m.x) > 160 ? 1 : 1 - (dx || dz ? 0.95 : free ? 0.88 : 0.65) ** dt;
   m.x = Math.max(25, Math.min(W - 25, m.x + (real.x - m.x) * pull));

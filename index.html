@@ -38,13 +38,17 @@
     <section>
       <div id="fighters"></div>
       <div id="skills"></div>
+      <div id="pveBox">
+      <div id="diffBox"><h3>難度</h3><div id="diffs" class="chips"></div><p id="diffHint" class="note"></p></div>
+      <div id="questBox"><h3>關卡</h3><div id="levels"></div><p id="levelName"></p></div>
+      </div>
     </section>
     <section class="side">
       <ul id="roster"></ul>
       <button id="addBot" class="small">加入電腦對手</button>
       <div id="teamPick" class="row"><button id="red" class="small">我要紅隊</button><button id="blue" class="small">我要藍隊</button></div>
       <h3>玩法</h3><div id="modes" class="chips"></div><p id="modeHint" class="note"></p>
-      <h3>場地</h3><div id="stages" class="chips"></div>
+      <div id="stageBoxPick"><h3>場地</h3><div id="stages" class="chips"></div></div>
       <button id="start" class="primary">開打</button>
       <p id="lobbyNote" class="note" role="status"></p>
     </section>
@@ -63,8 +67,11 @@
     </div>
     <div id="result" class="card" hidden>
       <h2 id="resultText"></h2>
+      <p id="stars" hidden></p>
+      <p id="starNote" hidden></p>
       <ul id="resultList"></ul>
-      <button id="again" class="primary">回到房間</button>
+      <button id="next" class="primary" hidden></button>
+      <button id="again">回到房間</button>
       <p id="resultWait">等待房主回到房間。</p>
     </div>
   </div>
