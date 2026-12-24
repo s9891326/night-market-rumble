@@ -3,7 +3,7 @@
 import { ALL_BITS } from './sim.js';
 import { PLAYABLE, MODES, STAGES } from './fighters.js';
 
-const PREFIX = 'nmrumble-v1-';
+const PREFIX = 'nmrumble-v2-';
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const MAX_PLAYERS = 6;
 export const cleanName = n => (String(n ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 10) || '客人');

@@ -11,13 +11,14 @@ const duel = (a = 'boba', b = 'tofu', gap = 45) => {
   s.itemClock = 1e9;
   return [s, p, q];
 };
+const JAB = 5 * KINDS.boba.power, near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} is not ${b}`);
 const press = (s, slot, p, h = p) => s.step({ [slot]: { h, p } });
 const idle = (s, n, inp = {}) => { for (let i = 0; i < n; i++) s.step(inp); };
 
 test('a jab hurts a nearby foe once, and misses one on another depth line', () => {
   const [s, , q] = duel();
   press(s, 0, B.A); idle(s, 15);
-  assert.equal(q.maxHp - q.hp, 5);
+  near(q.maxHp - q.hp, JAB);
   const [s2, , q2] = duel();
   q2.z = 170;
   press(s2, 0, B.A); idle(s2, 15);
@@ -35,22 +36,23 @@ test('guarding the right way blocks most damage, the wrong way does not', () => 
   const [s, , q] = duel();
   idle(s, 1, { 1: { h: B.G, p: B.G } });
   for (let i = 0; i < 15; i++) s.step({ 0: { h: B.A, p: i ? 0 : B.A }, 1: { h: B.G, p: 0 } });
-  assert.ok(q.maxHp - q.hp < 1);
+  assert.ok(q.maxHp - q.hp > 0 && q.maxHp - q.hp < 1);
   const [s2, , q2] = duel();
   q2.face = 1;
   for (let i = 0; i < 15; i++) s2.step({ 0: { h: B.A, p: i ? 0 : B.A }, 1: { h: B.G, p: 0 } });
-  assert.equal(q2.maxHp - q2.hp, 5);
+  near(q2.maxHp - q2.hp, JAB);
 });
 
 test('every skill of every fighter spends energy and has an effect', () => {
-  for (const kind of PLAYABLE) for (const id of ['s1', 's2']) {
-    const [s, p, q] = duel(kind, 'boba', kind === 'tofu' && id === 's2' ? 220 : 60);
+  for (const kind of PLAYABLE) for (const id of ['s1', 's2', 's3', 's4']) {
+    const gap = { 'tofu s2': 220, 'boba s4': 180, 'mango s4': 170, 'cutlet s4': 150, 'scallion s3': 200 }[`${kind} ${id}`] || 60;
+    const [s, p, q] = duel(kind, 'boba', gap);
     p.hp = 50;
-    press(s, 0, id === 's1' ? B.S1 : B.S2);
+    press(s, 0, B[id.toUpperCase()]);
     assert.equal(p.st, 'atk', `${kind} ${id} starts`);
     assert.ok(p.mp <= 100 - KINDS[kind][id].cost + 1);
     let effect = false;
-    for (let i = 0; i < 110; i++) { s.step({}); effect ||= q.hp < q.maxHp || p.hp > 50 || p.armor > 0; }
+    for (let i = 0; i < 200; i++) { s.step({}); effect ||= q.hp < q.maxHp || p.hp > 50 || p.armor > 0; }
     assert.ok(effect, `${kind} ${id} does something`);
   }
 });
@@ -99,6 +101,33 @@ test('a press just before recovery ends still comes out, an old one does not', (
   };
   assert.equal(after(6), true);
   assert.equal(after(25), false);
+});
+
+test('ultimates need a full meter and pause the fight briefly', () => {
+  const [s, p, q] = duel('sausage', 'boba');
+  p.mp = 99;
+  press(s, 0, B.S4);
+  assert.notEqual(p.st, 'atk');
+  idle(s, 12); p.mp = 100;
+  press(s, 0, B.S4);
+  assert.equal(p.mv, 's4');
+  const t = p.t;
+  idle(s, 10);
+  assert.equal(p.t, t);
+  idle(s, 150);
+  assert.ok(q.maxHp - q.hp > 25, `ultimate dealt ${q.maxHp - q.hp}`);
+});
+
+test('the leaf whip pulls a distant foe closer, and mines wait for a victim', () => {
+  const [s, p, q] = duel('scallion', 'boba', 200);
+  press(s, 0, B.S3); idle(s, 60);
+  assert.ok(q.x - p.x < 150);
+  const [s2, p2, q2] = duel('boba', 'tofu', 500);
+  press(s2, 0, B.S3); idle(s2, 100);
+  assert.equal(q2.hp, q2.maxHp);
+  assert.equal(s2.shots.length, 1);
+  q2.x = p2.x + 38; idle(s2, 5);
+  assert.ok(q2.hp < q2.maxHp && s2.shots.length === 0);
 });
 
 test('teammates cannot hurt each other', () => {

@@ -13,7 +13,7 @@ const renderer = new Renderer($('game'));
 
 // ---------- input ----------
 const KEYS = { ArrowLeft: B.L, ArrowRight: B.R, ArrowUp: B.U, ArrowDown: B.D, KeyA: B.L, KeyD: B.R, KeyW: B.U, KeyS: B.D,
-  KeyJ: B.A, KeyK: B.J, KeyL: B.G, KeyU: B.S1, KeyI: B.S2, KeyZ: B.A, KeyX: B.J, KeyC: B.G, KeyV: B.S1, KeyB: B.S2 };
+  KeyJ: B.A, KeyK: B.J, KeyL: B.G, KeyU: B.S1, KeyI: B.S2, KeyO: B.S3, KeyP: B.S4, KeyN: B.S3, KeyM: B.S4, KeyZ: B.A, KeyX: B.J, KeyC: B.G, KeyV: B.S1, KeyB: B.S2 };
 const down = new Set();
 let touchMask = 0, held = 0, pressed = 0;
 function refresh() {
@@ -105,7 +105,11 @@ function drawLobby() {
   }));
   if (me) {
     const f = FIGHTERS[me.kind];
-    $('skills').textContent = `${f.name}　體力 ${f.hp}　U：${f.s1.name}（香氣 ${f.s1.cost}）　I：${f.s2.name}（香氣 ${f.s2.cost}）`;
+    $('skills').replaceChildren(el('h3', '', `${f.name}　體力 ${f.hp}`), ...['s1', 's2', 's3', 's4'].map((id, i) => {
+      const row = el('div', f[id].ult ? 'skill ult' : 'skill');
+      row.append(el('kbd', '', 'UIOP'[i]), el('strong', '', f[id].name), el('span', '', f[id].desc), el('em', '', f[id].ult ? '集滿香氣' : `香氣 ${f[id].cost}`));
+      return row;
+    }));
   }
   const options = (box, list, now, set) => $(box).replaceChildren(...list.map(([v, label]) => {
     const b = el('button', 'chip', label); b.disabled = !host; b.setAttribute('aria-pressed', String(v === now)); b.onclick = () => { set(v); share(); }; return b;

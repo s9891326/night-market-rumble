@@ -42,7 +42,12 @@ h3 { font-size: 16px; margin-top: 8px; }
 .fighter { display: grid; justify-items: center; line-height: 1.35; padding: 6px 4px 10px; background: var(--paper); }
 .fighter span { font-size: 14px; font-weight: 500; }
 .fighter[aria-pressed=true] { background: var(--gold); outline: 4px solid var(--c); outline-offset: 0; }
-#skills { margin-top: 14px; }
+#skills { margin-top: 14px; display: grid; gap: 6px; }
+#skills h3 { margin: 0 0 2px; }
+.skill { display: grid; grid-template-columns: auto 6.5em 1fr auto; align-items: center; gap: 4px 12px; background: #22305a; border-radius: 8px; padding: 6px 12px; }
+.skill span { font-size: 14px; }
+.skill em { font-style: normal; font-size: 14px; color: var(--gold); }
+.skill.ult { background: #7a2c33; }
 .side { background: #22305a; border-radius: 12px; padding: 14px; display: grid; gap: 8px; }
 #roster { display: grid; gap: 6px; }
 #roster li { display: flex; align-items: center; gap: 8px; background: var(--night); border-left: 6px solid var(--c); border-radius: 6px; padding: 2px 8px; }
@@ -68,9 +73,11 @@ body[data-screen=arena] { overflow: hidden; }
   #touch { display: block; }
   #pad { position: fixed; left: max(18px, env(safe-area-inset-left)); bottom: 64px; width: 128px; height: 128px; border-radius: 50%; background: #fbf0d633; border: 3px solid #fbf0d688; display: grid; place-items: center; touch-action: none; }
   #pad i { width: 54px; height: 54px; border-radius: 50%; background: #fbf0d6bb; pointer-events: none; }
-  #buttons { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: 60px; width: 204px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-  #buttons button { padding: 0; height: 60px; border-radius: 50%; opacity: .8; touch-action: none; }
+  #buttons { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: 60px; width: 252px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  #buttons button { padding: 0; height: 56px; font-size: 14px; border-radius: 50%; opacity: .8; touch-action: none; }
   #buttons [data-bit=G], #buttons [data-bit=J], #buttons [data-bit=A] { grid-row: 2; }
+  #buttons [data-bit=G] { grid-column: 2; }
+  #buttons [data-bit=S4] { background: var(--gold); }
 }
 @media (max-width: 760px) {
   .columns { grid-template-columns: minmax(0, 1fr); }
