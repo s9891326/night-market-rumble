@@ -49,14 +49,19 @@
       <p id="lobbyNote" class="note" role="status"></p>
     </section>
   </div>
-  <p class="keys"><kbd>WASD</kbd>／<kbd>方向鍵</kbd> 移動，連按兩下左右可奔跑　<kbd>J</kbd> 攻擊、撿東西　<kbd>K</kbd> 跳　<kbd>L</kbd> 防禦　<kbd>U</kbd> <kbd>I</kbd> <kbd>O</kbd> 絕招　<kbd>P</kbd> 大招（集滿香氣）</p>
+  <p class="keys"><kbd>WASD</kbd>／<kbd>方向鍵</kbd> 移動，連按兩下左右可奔跑　<kbd>J</kbd> 攻擊、撿東西　<kbd>K</kbd> 跳　<kbd>L</kbd> 防禦　<kbd>U</kbd> <kbd>I</kbd> <kbd>O</kbd> 絕招　<kbd>P</kbd> 大招（集滿香氣）　<kbd>Esc</kbd> 暫停</p>
 </main>
 
 <main id="arena" class="screen" hidden>
   <div id="stageBox">
     <canvas id="game" aria-label="對戰畫面"></canvas>
-    <button id="quit" class="small"></button>
-    <div id="result" hidden>
+    <div id="corner"><button id="quit" class="small"></button><button id="pause" class="small">暫停</button></div>
+    <div id="paused" class="card" role="dialog" aria-labelledby="pausedTitle" hidden>
+      <h2 id="pausedTitle">暫停中</h2>
+      <p id="pausedBy"></p>
+      <button id="resume" class="primary">繼續</button>
+    </div>
+    <div id="result" class="card" hidden>
       <h2 id="resultText"></h2>
       <ul id="resultList"></ul>
       <button id="again" class="primary">回到房間</button>

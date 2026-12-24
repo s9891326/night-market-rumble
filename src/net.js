@@ -3,7 +3,7 @@
 import { ALL_BITS } from './sim.js';
 import { PLAYABLE, MODES, STAGES } from './fighters.js';
 
-const PREFIX = 'nmrumble-v2-';
+const PREFIX = 'nmrumble-v3-';
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const MAX_PLAYERS = 6;
 export const cleanName = n => (String(n ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 10) || '客人');
@@ -58,7 +58,8 @@ export class Host {
         i.p |= h & ~i.h; i.h = h; i.n = d.n;
       } else if (d.k === 'pick') {
         this.on.pick(slot, PLAYABLE.includes(d.kind) ? d.kind : undefined, d.team === 1 || d.team === 2 ? d.team : undefined);
-      } else if (d.k === 'ping') conn.send({ k: 'pong', at: d.at });
+      } else if (d.k === 'pause') this.on.pause(slot, d.on === true);
+      else if (d.k === 'ping') conn.send({ k: 'pong', at: d.at });
     });
     const gone = () => {
       if (slot < 0 || this.links.get(slot) !== conn) return;
@@ -94,6 +95,7 @@ export class Guest {
           else if (d.k === 'you') { clearTimeout(timer); this.slotted = true; this.beat = setInterval(() => this.pulse(), 1000); resolve(d.slot); }
           else if (d.k === 'room' && Array.isArray(d.roster) && MODES[d.mode] && STAGES[d.stage]) this.on.room(d);
           else if (d.k === 'snap' && d.s && STAGES[d.s.g]) this.on.snap(d.s, d.e || []);
+          else if (d.k === 'pause') this.on.pause(typeof d.by === 'string' ? cleanName(d.by) : null);
           else if (d.k === 'pong') this.on.ping(Math.round(performance.now() - d.at));
         });
         const lost = () => { if (this.done) return; if (!this.slotted) return fail('房主關閉了連線。'); this.close(); this.on.lost(); };

@@ -118,10 +118,10 @@ export class Renderer {
 
   event(ev) { this.fx.event(ev); }
 
-  draw(view, me, names) {
+  draw(view, me, names, still = false) {
     const { cv, c } = this;
     // Effects and camera advance by elapsed time, so they match on any display.
-    const now = performance.now(), dt = Math.min(6, (now - (this.at ?? now)) * 0.06);
+    const now = performance.now(), dt = still ? 0 : Math.min(6, (now - (this.at ?? now)) * 0.06);
     this.at = now;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const bw = Math.round(cv.clientWidth * dpr), bh = Math.round(cv.clientHeight * dpr);
@@ -133,7 +133,7 @@ export class Renderer {
     const goal = Math.max(0, Math.min(W - VW, focus - VW / 2));
     this.cam = this.cam === null ? goal : this.cam + (goal - this.cam) * (1 - 0.91 ** dt);
     this.fx.update(view, dt);
-    const cam = this.cam, sx = Math.sin(now * 0.12) * this.fx.shake, sy = Math.cos(now * 0.16) * this.fx.shake * 0.6;
+    const cam = this.cam, shake = still ? 0 : this.fx.shake, sx = Math.sin(now * 0.12) * shake, sy = Math.cos(now * 0.16) * shake * 0.6;
     c.save();
     c.translate(sx, sy);
     c.drawImage(backdrop(view.stage), -cam, 0, W, VH);

@@ -64,8 +64,8 @@ kbd { font: inherit; font-weight: 800; background: var(--paper); color: var(--in
 #arena { height: 100%; display: grid; place-items: center; background: #0d1324; overflow: hidden; }
 #stageBox { position: relative; width: min(100vw, calc(100dvh * 16 / 9)); aspect-ratio: 16 / 9; }
 #game { width: 100%; height: 100%; display: block; }
-#quit { position: absolute; left: 12px; top: 12px; }
-#result { position: absolute; inset: 0; margin: auto; width: min(360px, 90%); height: fit-content; max-height: 94%; overflow: auto; background: var(--paper); color: var(--ink); border: 4px solid var(--ink); border-radius: 14px; padding: 18px; display: grid; gap: 10px; justify-items: center; text-align: center; }
+#corner { position: absolute; left: 12px; top: 12px; display: flex; gap: 8px; }
+.card { position: absolute; inset: 0; margin: auto; width: min(360px, 90%); height: fit-content; max-height: 94%; overflow: auto; background: var(--paper); color: var(--ink); border: 4px solid var(--ink); border-radius: 14px; padding: 18px; display: grid; gap: 10px; justify-items: center; text-align: center; }
 #touch { display: none; }
 body[data-screen=arena] { overflow: hidden; }
 @media (pointer: coarse) {

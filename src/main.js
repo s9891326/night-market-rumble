@@ -8,7 +8,7 @@ const $ = id => document.getElementById(id);
 const show = id => { for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id; document.body.dataset.screen = id; };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
-const G = { role: null, me: 0, roster: [], mode: 'ffa', stage: 0, playing: false, sim: null, host: null, guest: null, views: [], offset: null, events: [], shownOver: false };
+const G = { role: null, me: 0, roster: [], mode: 'ffa', stage: 0, playing: false, paused: null, sim: null, host: null, guest: null, views: [], offset: null, events: [], shownOver: false };
 const renderer = new Renderer($('game'));
 
 // ---------- input ----------
@@ -23,7 +23,8 @@ function refresh() {
   if (G.playing) G.guest?.input(h);
 }
 addEventListener('keydown', e => {
-  if (!(e.code in KEYS) || !G.playing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Escape' && G.playing && !e.repeat) { e.preventDefault(); askPause(!G.paused); return; }
+  if (!(e.code in KEYS) || !G.playing || G.paused || e.ctrlKey || e.metaKey || e.altKey) return;
   e.preventDefault(); down.add(e.code); refresh();
 });
 addEventListener('keyup', e => { if (down.delete(e.code)) refresh(); });
@@ -128,7 +129,7 @@ function drawLobby() {
 
 function leave(message = '') {
   G.host?.close(); G.guest?.close();
-  Object.assign(G, { role: null, host: null, guest: null, roster: [], playing: false, sim: null, views: [] });
+  Object.assign(G, { role: null, host: null, guest: null, roster: [], playing: false, paused: null, sim: null, views: [] });
   audio.stopMusic(); letGo(); show('menu'); $('menuNote').textContent = message;
   history.replaceState(null, '', location.pathname);
 }
@@ -152,6 +153,7 @@ $('create').onclick = () => { audio.unlock(); busy($('create'), '開房中…', 
   const host = new Host({
     join: name => (G.playing ? -1 : seat(name, false)),
     change: share, pick,
+    pause: (slot, on) => hostPause(on, G.roster.find(q => q.slot === slot)?.name),
     leave: slot => {
       const p = G.roster.find(q => q.slot === slot);
       if (G.playing && p) { // a computer takes over until the round ends
@@ -183,6 +185,7 @@ $('joinForm').onsubmit = e => {
         G.offset = G.offset === null || Math.abs(off - G.offset) > 60 ? off : G.offset + (off - G.offset) * (off > G.offset ? 0.3 : 0.02);
         G.views.push(v); if (G.views.length > 30) G.views.shift();
       },
+      pause: by => { if (G.playing) showPause(by); },
       ping: ms => { $('ping').textContent = `延遲 ${ms} 毫秒`; },
       lost: () => leave('和房主的連線中斷了。'),
     });
@@ -193,6 +196,8 @@ $('joinForm').onsubmit = e => {
 };
 $('leave').onclick = () => leave();
 $('quit').onclick = () => (G.role === 'host' ? endRound() : leave());
+$('pause').onclick = () => askPause(true);
+$('resume').onclick = () => askPause(false);
 $('again').onclick = () => endRound();
 $('addBot').onclick = () => { const n = G.roster.filter(p => p.bot).length; seat('電腦' + '一二三四五六'[n] + '號', true); share(); };
 $('red').onclick = () => choose(undefined, 1);
@@ -208,9 +213,9 @@ $('mute').textContent = audio.isMuted() ? '開啟聲音' : '關閉聲音';
 
 // ---------- rounds ----------
 function begin() {
-  Object.assign(G, { playing: true, views: [], offset: null, jitter: 2, mine: null, prev: null, cur: null, shownOver: false });
+  Object.assign(G, { playing: true, paused: null, views: [], offset: null, jitter: 2, mine: null, prev: null, cur: null, shownOver: false });
   held = pressed = 0; if (G.guest) G.guest.last = -1;
-  renderer.reset(); $('result').hidden = true; $('quit').textContent = G.role === 'host' ? '結束這局' : '離開房間';
+  renderer.reset(); $('result').hidden = $('paused').hidden = true; $('pause').hidden = false; $('quit').textContent = G.role === 'host' ? '結束這局' : '離開房間';
   show('arena'); audio.startMusic();
 }
 function startRound() {
@@ -220,13 +225,38 @@ function startRound() {
 function endRound() {
   G.sim = null; G.roster = G.roster.filter(p => !p.gone); backToLobby(); share();
 }
-function backToLobby() { G.playing = false; audio.stopMusic(); letGo(); show('lobby'); drawLobby(); }
+function backToLobby() { G.playing = false; G.paused = null; audio.stopMusic(); letGo(); show('lobby'); drawLobby(); }
+
+// Pausing: the host decides and tells everyone; anyone may pause or resume.
+function askPause(on) {
+  if (!G.playing || G.shownOver) return;
+  if (G.role === 'host') hostPause(on, G.roster.find(p => p.slot === G.me)?.name);
+  else G.guest?.send({ k: 'pause', on });
+}
+function hostPause(on, name = '玩家') {
+  if (!G.playing || !G.sim || G.sim.over || on === !!G.paused) return;
+  const by = on ? name : null;
+  G.host?.send({ k: 'pause', by });
+  showPause(by);
+}
+function showPause(by) {
+  if (by === G.paused) return;
+  G.paused = by;
+  letGo(); pressed = 0;
+  $('paused').hidden = !by; $('pause').hidden = !!by;
+  if (by) { $('pausedBy').textContent = `${by} 按了暫停`; audio.stopMusic(); $('resume').focus(); return; }
+  document.activeElement?.blur();
+  // The host's clock stood still, so a guest has to match it afresh.
+  if (G.role === 'guest') Object.assign(G, { views: [], offset: null, jitter: 2 });
+  audio.startMusic();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && G.role === 'host' && !G.host) askPause(true); });
 
 function happen(ev) { if (!Array.isArray(ev)) return; renderer.event(ev); audio.play(ev[0]); }
 
 function announce(view) {
   if (G.shownOver) return;
-  G.shownOver = true;
+  G.shownOver = true; $('pause').hidden = true;
   let text;
   if (view.mode === 'coop') text = view.winner === 0 ? '守攤成功！' : '攤位失守了';
   else if (view.winner < 0) text = '平手！';
@@ -245,6 +275,7 @@ let last = performance.now(), debt = 0;
 function tick() {
   const now = performance.now(), dt = Math.min(now - last, 250); last = now;
   if (!G.sim || !G.playing) { debt = 0; return; }
+  if (G.paused) return;
   debt += dt * 0.06;
   while (debt >= 1) {
     debt--;
@@ -303,8 +334,8 @@ function frame() {
   if (!G.playing) return;
   let view = currentView();
   if (!view) return;
-  if (G.role === 'guest') view = predict(view);
-  renderer.draw(view, G.me, Object.fromEntries(G.roster.map(p => [p.slot, p.name])));
+  if (G.role === 'guest') { if (G.paused) mineAt = performance.now(); view = predict(view); }
+  renderer.draw(view, G.me, Object.fromEntries(G.roster.map(p => [p.slot, p.name])), !!G.paused);
   if (view.over) announce(view);
 }
 
