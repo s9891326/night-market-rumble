@@ -4,9 +4,9 @@ import { W, DEPTH } from './sim.js';
 import { KINDS, STAGES, moveOf } from './fighters.js';
 import { LOOKS, drawCharacter } from './characters.js';
 import { drawPest } from './pests.js';
-import { NEW_PESTS, drawNewPest } from './pests2.js';
 import { drawItem } from './items.js';
-import { LEVELS, DIFFS } from './levels.js';
+import { LEVELS } from './levels.js';
+import { kitOf } from './upgrades.js';
 import { VW, VH, FLOOR, paintStage, drawStageLive } from './stages.js';
 import { INK, blob, rr, oval, poly } from './draw.js';
 import { Effects, drawTrail, drawShot } from './effects.js';
@@ -78,7 +78,7 @@ export function drawFighter(c, f) {
   } else {
     if (p.spin) { const cy = f.st === 'ko' || f.st === 'down' ? 0 : -48; c.translate(0, cy); c.rotate(p.spin); c.translate(0, cy === 0 ? 0 : 48); }
     if (LOOKS[f.kind]) { drawCharacter(c, f.kind, p, f.t); c.restore(); return; }
-    (NEW_PESTS.has(f.kind) ? drawNewPest : drawPest)(c, f.kind, p, f.t);
+    drawPest(c, f.kind, p, f.t);
   }
   c.restore();
 }
@@ -151,7 +151,8 @@ export class Renderer {
 
   event(ev) { this.fx.event(ev); }
 
-  draw(view, me, names, still = false) {
+  // builds: { [slot]: upgrade build }, for skill prices in the status bar.
+  draw(view, me, names, still = false, builds = {}) {
     const { cv, c } = this;
     // Effects and camera advance by elapsed time, so they match on any display.
     const now = performance.now(), dt = still ? 0 : Math.min(6, (now - (this.at ?? now)) * 0.06);
@@ -193,7 +194,7 @@ export class Renderer {
       drawFighter(c, e);
       drawTrail(c, e);
       c.globalAlpha = 1;
-      const h = 108 * (KINDS[e.kind].size || 1);
+      const h = (e.slot < 0 ? 108 : 114) * (KINDS[e.kind].size || 1);
       if (e.armor) { c.globalAlpha = 0.12 + 0.05 * Math.sin(view.t * 0.2); blob(c, '#ffc23d', oval(0, -52, 48, 62), 0); c.globalAlpha = 0.9; c.strokeStyle = '#fff2b8'; c.lineWidth = 3.5; c.beginPath(); c.ellipse(0, -52, 48, 62, 0, 0, 7); c.stroke(); c.globalAlpha = 1; }
       if (e.pow || e.haste) { const marks = [e.pow && ['攻', '#ff6b4d'], e.haste && ['速', '#5fd3c6']].filter(Boolean); marks.forEach(([s, col], i) => { const mx = (i - (marks.length - 1) / 2) * 22; blob(c, col, oval(mx, -h - 30, 9, 9), 2.5); c.font = '900 12px "NMR Round","Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(s, mx, -h - 26); }); }
       if (e.frozen) { c.globalAlpha = 0.6; blob(c, '#c9ecff', poly([[-34, 2], [-38, -60], [-18, -102], [20, -106], [38, -64], [34, 2]])); c.globalAlpha = 0.9; blob(c, '#ffffff', poly([[-26, -8], [-30, -58], [-20, -84], [-20, -12]]), 0); c.globalAlpha = 1; }
@@ -212,11 +213,11 @@ export class Renderer {
     drawStageLive(c, STAGES[view.stage].id, cam, view.t);
     c.restore();
     if (this.fx.banner || this.fx.flash) this.fx.drawBanner(c, icon(this.fx.banner?.kind || 'boba'));
-    this.hud(view, names, me);
+    this.hud(view, names, me, builds);
     this.fx.drawNotice(c, view);
   }
 
-  hud(view, names, me) {
+  hud(view, names, me, builds) {
     const c = this.c, list = view.fighters.filter(f => f.slot >= 0).sort((a, b) => (b.slot === me) - (a.slot === me) || a.slot - b.slot);
     const own = list[0]?.slot === me, wide = own ? 270 : 0, w = Math.min(190, (VW - 16 - wide) / Math.max(1, list.length - (own ? 1 : 0)));
     const label = (s, x, y, size, color, align = 'left', edge = 0) => {
@@ -241,8 +242,9 @@ export class Renderer {
       if (mine && f.st !== 'ko') {
         // which moves the energy covers right now
         const gap = (bw - 3 * 5) / 4;
+        const kit = kitOf(f.kind, builds[f.slot]);
         ['s1', 's2', 's3', 's4'].forEach((id, n) => {
-          const ready = f.mp >= KINDS[f.kind][id].cost, sx = bx + n * (gap + 5), ult = n === 3;
+          const ready = f.mp >= kit[id].cost, sx = bx + n * (gap + 5), ult = n === 3;
           blob(c, ready ? (ult ? '#ffd23f' : '#fffaf3') : '#43345c', rr(sx, y + 40, gap, 13, 4), 0);
           label((touch.matches ? ['絕一', '絕二', '絕三', '大招'] : ['U', 'I', 'O', 'P 大招'])[n], sx + gap / 2, y + 50.5, 10.5, ready ? INK : '#b7a9c9', 'center');
         });

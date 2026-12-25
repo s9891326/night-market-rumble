@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<!-- Every fighter and enemy in the main poses, for checking the art. ?set=pests&k=1.5 -->
+<html lang="zh-Hant"><meta charset="utf-8"><title>角色圖鑑</title>
+<style>body{margin:0;background:#5b4a78}canvas{display:block}</style>
+<canvas id="v"></canvas>
+<script type="module">
+import { drawFighter } from '../src/render.js';
+import { FIGHTERS, PESTS, KINDS } from '../src/fighters.js';
+const q = new URLSearchParams(location.search);
+const kinds = q.get('only')?.split(',') || Object.keys(q.get('set') === 'pests' ? PESTS : FIGHTERS);
+const poses = [['idle', '', 0], ['walk', '', 6], ['run', '', 4], ['atk', 'a1', 6], ['atk', 'a3', 10], ['atk', 'air', 10], ['guard', '', 5], ['hurt', '', 5], ['ko', '', 20]];
+const tier = Number(q.get('tier') || 0), list = q.get('poses') ? poses.slice(0, Number(q.get('poses'))) : poses;
+const k = Number(q.get('k') || 1), cw = 135, ch = 160, v = document.getElementById('v');
+v.width = cw * k * list.length; v.height = ch * k * kinds.length;
+const c = v.getContext('2d');
+kinds.forEach((kind, y) => list.forEach(([st, mv, t], x) => {
+  const s = k / Math.max(1, (KINDS[kind].size || 1) / 1.05);
+  c.setTransform(s, 0, 0, s, (x + 0.45) * cw * k, (y + 0.9) * ch * k);
+  drawFighter(c, { kind, st, mv, t, face: 1, tier });
+}));
+document.title = 'ready';
+</script>

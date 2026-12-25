@@ -3,8 +3,9 @@
 import { ALL_BITS } from './sim.js';
 import { PLAYABLE, MODES, STAGES } from './fighters.js';
 import { LEVELS, DIFFS } from './levels.js';
+import { cleanBuilds } from './upgrades.js';
 
-const PREFIX = 'nmrumble-v4-';
+const PREFIX = 'nmrumble-v5-';
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const MAX_PLAYERS = 6;
 export const cleanName = n => (String(n ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 10) || '客人');
@@ -45,7 +46,7 @@ export class Host {
     conn.on('data', d => {
       if (!d || typeof d !== 'object') return;
       if (d.k === 'hello' && slot < 0) {
-        slot = this.on.join(cleanName(d.name));
+        slot = this.on.join(cleanName(d.name), cleanBuilds(d.builds));
         if (slot < 0) { conn.send({ k: 'full' }); setTimeout(() => conn.close(), 400); return; }
         this.links.set(slot, conn);
         this.inputs[slot] = { h: 0, p: 0, n: -1 };
@@ -59,7 +60,8 @@ export class Host {
         i.p |= h & ~i.h; i.h = h; i.n = d.n;
       } else if (d.k === 'pick') {
         this.on.pick(slot, PLAYABLE.includes(d.kind) ? d.kind : undefined, d.team === 1 || d.team === 2 ? d.team : undefined);
-      } else if (d.k === 'pause') this.on.pause(slot, d.on === true);
+      } else if (d.k === 'builds') this.on.builds(slot, cleanBuilds(d.builds));
+      else if (d.k === 'pause') this.on.pause(slot, d.on === true);
       else if (d.k === 'ping') conn.send({ k: 'pong', at: d.at });
     });
     const gone = () => {
@@ -81,7 +83,7 @@ export class Host {
 export class Guest {
   constructor(on) { this.on = on; this.n = 0; this.last = -1; this.done = false; }
 
-  join(code, name) {
+  join(code, name, builds) {
     return new Promise((resolve, reject) => {
       const peer = (this.peer = new window.Peer());
       const fail = msg => { clearTimeout(timer); this.close(); reject(new Error(msg)); };
@@ -89,7 +91,7 @@ export class Guest {
       peer.on('error', e => { if (!this.slotted) fail(explain(e)); });
       peer.on('open', () => {
         const conn = (this.conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' }));
-        conn.on('open', () => conn.send({ k: 'hello', name }));
+        conn.on('open', () => conn.send({ k: 'hello', name, builds }));
         conn.on('data', d => {
           if (!d || typeof d !== 'object') return;
           if (d.k === 'full') fail('房間已滿，或比賽正在進行中。請稍後再加入。');

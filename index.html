@@ -25,6 +25,7 @@
       <input id="joinCode" aria-label="房號" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="朋友給的房號">
       <button id="join">加入房間</button>
     </form>
+    <button id="menuUp" class="wide">角色升級　<span class="coin"></span></button>
     <p id="menuNote" class="note" role="status"></p>
   </div>
 </main>
@@ -36,6 +37,7 @@
       <div id="heroInfo">
         <h2 id="heroName"></h2>
         <p id="heroDish"></p>
+        <button id="heroUp" class="small">角色升級　<span class="coin"></span></button>
         <div id="skills"></div>
       </div>
     </div>
@@ -49,6 +51,7 @@
     <div class="line"><h3>玩法</h3><div><div id="modes" class="picks"></div><p id="modeHint" class="note"></p></div></div>
     <div id="teamPick" class="line"><h3>隊伍</h3><div class="picks"><button id="red" class="pick">紅隊</button><button id="blue" class="pick">藍隊</button></div></div>
     <div id="stageBoxPick" class="line"><h3>場地</h3><div id="stages" class="picks"></div></div>
+    <div id="fairBox" class="line"><h3>升級</h3><div><div id="fairs" class="picks"></div><p id="fairHint" class="note"></p></div></div>
     <div id="diffBox" class="line"><h3>難度</h3><div><div id="diffs" class="picks"></div><p id="diffHint" class="note"></p></div></div>
     <div id="questBox" class="line"><h3>關卡</h3><div><div id="levels"></div><p id="levelName"></p></div></div>
     <div id="go">
@@ -72,8 +75,10 @@
       <h2 id="resultText"></h2>
       <p id="stars" hidden></p>
       <p id="starNote" class="note" hidden></p>
+      <p id="earned"><span class="coin"></span></p>
       <ul id="resultList"></ul>
       <div class="pair"><button id="next" class="primary" hidden></button><button id="again">回到房間</button></div>
+      <button id="resultUp">角色升級</button>
       <p id="resultWait">等待房主繼續。</p>
     </div>
   </div>
@@ -82,6 +87,15 @@
     <div id="buttons"><button data-bit="S1">絕一</button><button data-bit="S2">絕二</button><button data-bit="S3">絕三</button><button data-bit="S4">大招</button><button data-bit="G">防</button><button data-bit="J">跳</button><button data-bit="A">打</button></div>
   </div>
 </main>
+<dialog id="upgrade" aria-labelledby="upTitle">
+  <header><h2 id="upTitle">角色升級</h2><span id="upCoins" class="coin" role="status"></span><button id="upClose" class="small">關閉</button></header>
+  <div id="upTabs" role="group" aria-label="選角色"></div>
+  <div id="upBody">
+    <div id="upHero"><canvas id="upCanvas" aria-hidden="true"></canvas><h3 id="upName"></h3><button id="upReset" class="plain">全部退回夜市幣</button></div>
+    <div><h3>素質</h3><div id="upStats"></div></div>
+    <div><h3>絕招</h3><div id="upSkills"></div></div>
+  </div>
+</dialog>
 <button id="mute" class="small"></button>
 <script src="vendor/peerjs.min.js"></script>
 <script type="module" src="src/main.js"></script>

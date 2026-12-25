@@ -1,15 +1,16 @@
 import { Sim, B, W, DEPTH, unpack, blend } from './sim.js';
-import { FIGHTERS, KINDS, PLAYABLE, STAGES, MODES } from './fighters.js';
+import { FIGHTERS, PLAYABLE, STAGES, MODES } from './fighters.js';
 import { LEVELS, CHAPTERS, DIFFS } from './levels.js';
 import { Renderer, drawFighter, drawScene, drawHero, loadArt, slotColor, TEAM } from './render.js';
 import { Host, Guest, cleanName, cleanCode, MAX_PLAYERS } from './net.js';
+import { TRACKS, STATS, SKILLS, PERKS, PERK_AT, cleanBuilds, emptyBuild, levelOf, maxOf, priceOf, spentOn, botBuild, kitOf, rewardOf } from './upgrades.js';
 import * as audio from './audio.js';
 
 const $ = id => document.getElementById(id);
 const show = id => { for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id; document.body.dataset.screen = id; };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
-const G = { role: null, me: 0, roster: [], mode: 'quest', stage: 0, level: 0, diff: 'normal', playing: false, paused: null, sim: null, host: null, guest: null, views: [], offset: null, events: [], shownOver: false };
+const G = { role: null, me: 0, roster: [], mode: 'quest', stage: 0, level: 0, diff: 'normal', fair: false, playing: false, paused: null, sim: null, host: null, guest: null, views: [], offset: null, events: [], shownOver: false };
 const renderer = new Renderer($('game'));
 
 // ---------- input ----------
@@ -24,6 +25,7 @@ function refresh() {
   if (G.playing) G.guest?.input(h);
 }
 addEventListener('keydown', e => {
+  if ($('upgrade').open) return;
   if (e.code === 'Escape' && G.playing && !e.repeat) { e.preventDefault(); askPause(!G.paused); return; }
   if (!(e.code in KEYS) || !G.playing || G.paused || e.ctrlKey || e.metaKey || e.altKey) return;
   e.preventDefault(); down.add(e.code); refresh();
@@ -69,21 +71,95 @@ function record(diff, i, stars) {
 }
 const starText = n => '★'.repeat(n) + '☆'.repeat(3 - n);
 
+// ---------- upgrades ----------
+// Coins and every fighter's upgrades belong to the player and are saved in this browser.
+const wallet = (() => {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('nmr-wallet')); } catch { /* unreadable: start over */ }
+  // Newcomers get a little to spend, and levels cleared before upgrades existed count too.
+  const gift = 60 + 60 * Object.values(progress).flat().filter(Boolean).length;
+  return { coins: Math.max(0, Math.floor(saved ? Number(saved.coins) || 0 : gift)), builds: cleanBuilds(saved?.builds) };
+})();
+function saveWallet() {
+  try { localStorage.setItem('nmr-wallet', JSON.stringify(wallet)); } catch { /* private mode: keep it for this visit */ }
+  showCoins();
+}
+const showCoins = () => { for (const e of document.querySelectorAll('.coin:not(#earned .coin)')) e.textContent = wallet.coins; };
+// Upgrades changed: tell the room, unless the round is already under way there.
+function shareBuilds() {
+  if (G.role === 'guest') G.guest.send({ k: 'builds', builds: wallet.builds });
+  else if (G.role === 'host') { const p = G.roster.find(q => q.slot === G.me); if (p) p.builds = wallet.builds; if (!G.playing) share(); }
+}
+function buy(kind, i) {
+  const b = wallet.builds[kind], id = TRACKS[i], price = priceOf(id, b[i]);
+  if (b[i] >= maxOf(id) || wallet.coins < price) return;
+  wallet.coins -= price; b[i]++;
+  G.upAt = performance.now(); audio.unlock(); audio.play(PERK_AT.includes(b[i]) && !STATS[id] ? 'ult' : 'item');
+  saveWallet(); drawUpgrades(); shareBuilds();
+}
+function openUpgrades() { G.upKind = G.roster.find(p => p.slot === G.me)?.kind || G.upKind || PLAYABLE[0]; G.upAt = 0; drawUpgrades(); $('upgrade').showModal(); }
+
+function drawUpgrades() {
+  const kind = G.upKind, b = wallet.builds[kind], focus = document.activeElement?.dataset.key;
+  $('upTabs').replaceChildren(...PLAYABLE.map(k => {
+    const t = el('button', 'fighter'); t.dataset.key = 'tab-' + k; t.setAttribute('aria-pressed', String(k === kind));
+    t.append(portrait(k, 46), el('strong', '', FIGHTERS[k].name), el('small', '', `Lv${levelOf(wallet.builds[k])}`));
+    t.onclick = () => { G.upKind = k; G.upAt = performance.now(); drawUpgrades(); }; return t;
+  }));
+  $('upName').textContent = `${FIGHTERS[kind].name}　Lv${levelOf(b)}`;
+  $('upReset').disabled = levelOf(b) === 1;
+  const row = (id, title, lines) => {
+    const i = TRACKS.indexOf(id), n = b[i], max = maxOf(id), full = n >= max, price = priceOf(id, n);
+    const r = el('div', 'up'), text = el('div'), pips = el('i', 'pips');
+    for (let k = 0; k < max; k++) pips.append(el('u', (k < n ? 'on' : '') + (!STATS[id] && PERK_AT.includes(k + 1) ? ' star' : '')));
+    text.append(el('strong', '', title), pips, ...lines);
+    const go = el('button', full ? 'done' : '', full ? '滿級' : String(price)); go.dataset.key = 'up-' + id;
+    if (!full) { go.classList.add('coin'); go.setAttribute('aria-label', `升級${title}，${price} 夜市幣`); }
+    go.disabled = full || wallet.coins < price; go.onclick = () => buy(kind, i);
+    r.append(text, go); return r;
+  };
+  $('upStats').replaceChildren(...Object.entries(STATS).map(([id, s], i) => row(id, s.name, [el('span', '', b[i] ? s.text(b[i]) : `每級 ${s.text(1)}`)])));
+  const kit = kitOf(kind, b);
+  $('upSkills').replaceChildren(...SKILLS.map(id => {
+    const n = b[TRACKS.indexOf(id)], m = kit[id];
+    const lines = [el('span', '', `${n ? '' : '每級 '}威力 +${(n || 1) * 8}%${m.ult ? '' : `，香氣 ${m.cost}`}`)];
+    PERKS[kind][id].forEach(([text], k) => lines.push(el('span', n >= PERK_AT[k] ? 'perk on' : 'perk', `${PERK_AT[k]} 級：${text}`)));
+    return row(id, m.name, lines);
+  }));
+  if (focus) { const f = document.querySelector(`#upgrade [data-key="${focus}"]`); (f?.disabled ? $('upClose') : f)?.focus(); }
+}
+for (const id of ['menuUp', 'heroUp', 'resultUp']) $(id).onclick = openUpgrades;
+$('upClose').onclick = () => $('upgrade').close();
+$('upgrade').onclick = e => { if (e.target === $('upgrade')) $('upgrade').close(); };
+$('upReset').onclick = () => {
+  wallet.coins += spentOn(wallet.builds[G.upKind]); wallet.builds[G.upKind] = emptyBuild();
+  audio.play('heal'); saveWallet(); drawUpgrades(); shareBuilds(); $('upClose').focus();
+};
+
 // ---------- lobby ----------
 const myName = () => cleanName($('name').value);
 const freeSlot = () => { for (let i = 0; i < MAX_PLAYERS; i++) if (!G.roster.some(p => p.slot === i)) return i; return -1; };
-const seat = (name, bot) => {
+const seat = (name, bot, builds) => {
   const slot = freeSlot();
   if (slot < 0) return -1;
   const kind = PLAYABLE.find(k => !G.roster.some(p => p.kind === k)) || PLAYABLE[slot % PLAYABLE.length];
   const red = G.roster.filter(p => p.team === 1).length, blue = G.roster.length - red;
-  G.roster.push({ slot, name, kind, team: red <= blue ? 1 : 2, bot });
+  G.roster.push({ slot, name, kind, team: red <= blue ? 1 : 2, bot, builds });
   G.roster.sort((a, b) => a.slot - b.slot);
   return slot;
 };
+// Each seat's build for the coming round; computer players keep pace with the people.
+function assignBuilds() {
+  if (G.playing) return;
+  const off = G.fair && (G.mode === 'ffa' || G.mode === 'team'), people = G.roster.filter(p => !p.bot);
+  const mean = people.reduce((s, p) => s + levelOf(p.builds?.[p.kind]), 0) / Math.max(1, people.length);
+  for (const p of G.roster) p.up = off ? emptyBuild() : p.bot ? botBuild(mean) : [...(p.builds?.[p.kind] || emptyBuild())];
+}
 function share() {
   if (G.role !== 'host') return;
-  G.host?.send({ k: 'room', roster: G.roster, mode: G.mode, stage: G.stage, level: G.level, diff: G.diff, playing: G.playing });
+  assignBuilds();
+  // Builds of the fighters nobody is using stay with the host.
+  G.host?.send({ k: 'room', roster: G.roster.map(({ builds, ...p }) => p), fair: G.fair, mode: G.mode, stage: G.stage, level: G.level, diff: G.diff, playing: G.playing });
   drawLobby();
 }
 function pick(slot, kind, team) {
@@ -112,12 +188,12 @@ function drawLobby() {
   $('roster').replaceChildren(...G.roster.map(p => {
     const li = el('li', p.slot === G.me ? 'seat me' : 'seat'), row = el('div');
     li.style.setProperty('--c', G.mode === 'team' ? TEAM[p.team] : slotColor(p.slot));
-    if (!p.bot || G.mode !== 'team') row.append(el('span', '', p.bot ? '電腦' : p.slot === G.me ? '你' : p.slot === 0 ? '房主' : '玩家'));
+    if (!p.bot) row.append(el('span', '', p.slot === G.me ? '你' : p.slot === 0 ? '房主' : '玩家'));
     if (host && p.bot) {
       if (G.mode === 'team') { const t = key(el('button', '', '換隊'), 'team' + p.slot); t.onclick = () => pick(p.slot, undefined, 3 - p.team); row.append(t); }
       const x = key(el('button', '', '移除'), 'drop' + p.slot); x.setAttribute('aria-label', `移除${p.name}`); x.onclick = () => { G.roster = G.roster.filter(q => q !== p); share(); }; row.append(x);
     }
-    li.append(portrait(p.kind, 38), el('strong', '', p.name), row); li.title = `${p.name}：${FIGHTERS[p.kind].name}`;
+    li.append(portrait(p.kind, 38), el('strong', '', p.name), row); row.prepend(el('em', '', `Lv${levelOf(p.up)}`)); li.title = `${p.name}：${FIGHTERS[p.kind].name}`;
     return li;
   }));
   $('empties').replaceChildren(...Array.from({ length: MAX_PLAYERS - G.roster.length }, (_, i) => {
@@ -132,7 +208,7 @@ function drawLobby() {
     b.append(portrait(k, 74), el('strong', '', FIGHTERS[k].name)); b.onclick = () => choose(k); return b;
   }));
   if (me) {
-    const f = FIGHTERS[me.kind];
+    const f = kitOf(me.kind, me.up);
     if (G.hero !== me.kind) { G.hero = me.kind; G.heroAt = performance.now(); }
     $('heroName').textContent = f.name;
     $('heroDish').textContent = `${f.dish}，體力 ${f.hp}`;
@@ -148,6 +224,9 @@ function drawLobby() {
   }));
   options('modes', Object.entries(MODES).map(([k, m]) => [k, m.name]), G.mode, v => { G.mode = v; });
   options('stages', STAGES.map((s, i) => [i, s.name]), G.stage, v => { G.stage = v; });
+  $('fairBox').hidden = pve;
+  options('fairs', [[false, '算升級'], [true, '公平對戰']], G.fair, v => { G.fair = v; });
+  $('fairHint').textContent = G.fair ? '大家都不算升級，比技術' : '每個人的升級都有效';
   $('modeHint').textContent = MODES[G.mode].hint;
   $('questBox').hidden = !quest; $('stageBoxPick').hidden = quest; $('diffBox').hidden = !pve;
   options('diffs', Object.entries(DIFFS).map(([k, d]) => [k, d.name]), G.diff, v => { G.diff = v; while (!unlocked(v, G.level)) G.level--; });
@@ -191,13 +270,14 @@ function enterLobby(code) {
 }
 function hostLocal() {
   Object.assign(G, { role: 'host', me: 0, roster: [] });
-  seat(myName(), false);
+  seat(myName(), false, wallet.builds); assignBuilds();
 }
 
-$('solo').onclick = () => { audio.unlock(); hostLocal(); seat('電腦一號', true); seat('電腦二號', true); enterLobby(''); };
+$('solo').onclick = () => { audio.unlock(); hostLocal(); seat('電腦一號', true); seat('電腦二號', true); assignBuilds(); enterLobby(''); };
 $('create').onclick = () => { audio.unlock(); busy($('create'), '開房中…', async () => {
   const host = new Host({
-    join: name => (G.playing ? -1 : seat(name, false)),
+    join: (name, builds) => (G.playing ? -1 : seat(name, false, builds)),
+    builds: (slot, builds) => { const p = G.roster.find(q => q.slot === slot); if (p) { p.builds = builds; if (!G.playing) share(); } },
     change: share, pick,
     pause: (slot, on) => hostPause(on, G.roster.find(q => q.slot === slot)?.name),
     leave: slot => {
@@ -219,7 +299,7 @@ $('joinForm').onsubmit = e => {
   busy($('join'), '連線中…', async () => {
     const guest = new Guest({
       room: d => {
-        Object.assign(G, { roster: d.roster, mode: d.mode, stage: d.stage, level: d.level, diff: d.diff });
+        Object.assign(G, { roster: d.roster, mode: d.mode, stage: d.stage, level: d.level, diff: d.diff, fair: d.fair === true });
         if (d.playing && !G.playing) begin(); else if (!d.playing && G.playing) backToLobby(); else drawLobby();
       },
       snap: (s, ev) => {
@@ -236,7 +316,7 @@ $('joinForm').onsubmit = e => {
       lost: () => leave('和房主的連線中斷了。'),
     });
     G.guest = guest; G.role = 'guest';
-    G.me = await guest.join(code, myName());
+    G.me = await guest.join(code, myName(), wallet.builds);
     enterLobby(code);
   });
 };
@@ -261,11 +341,13 @@ $('mute').textContent = audio.isMuted() ? '開啟聲音' : '關閉聲音';
 // ---------- rounds ----------
 function begin() {
   Object.assign(G, { playing: true, paused: null, views: [], offset: null, jitter: 2, mine: null, prev: null, cur: null, shownOver: false });
+  if ($('upgrade').open) $('upgrade').close();
   held = pressed = 0; if (G.guest) G.guest.last = -1;
   renderer.reset(); $('result').hidden = $('paused').hidden = true; $('pause').hidden = false; $('quit').textContent = G.role === 'host' ? '結束這局' : '離開房間';
   show('arena'); audio.startMusic();
 }
 function startRound() {
+  assignBuilds();
   G.sim = new Sim({ mode: G.mode, stage: G.stage, level: G.level, diff: G.diff, players: G.roster, seed: crypto.getRandomValues(new Uint32Array(1))[0] });
   G.events = []; begin(); share();
 }
@@ -308,6 +390,9 @@ function announce(view) {
   G.shownOver = true; $('pause').hidden = true;
   let text;
   const quest = view.mode === 'quest', won = quest && view.winner === 0;
+  const first = won && !progress[view.diff][view.level], coins = rewardOf(view, G.me, first);
+  wallet.coins += coins; saveWallet();
+  $('earned').replaceChildren(first ? '首次過關！獲得 ' : '獲得 ', el('span', 'coin', String(coins)));
   if (won) record(view.diff, view.level, view.stars);
   $('stars').hidden = !won; $('starNote').hidden = !won; $('next').hidden = !quest || G.role !== 'host' || (won && view.level === LEVELS.length - 1);
   if (won) {
@@ -360,7 +445,7 @@ function predict(view) {
   const free = !view.over && !real.frozen && ['idle', 'walk', 'run'].includes(real.st);
   const dx = free && !(held & B.G) ? !!(held & B.R) - !!(held & B.L) : 0;
   const dz = free && !(held & B.G) ? !!(held & B.D) - !!(held & B.U) : 0;
-  const run = real.st === 'run' && dx === real.face, speed = KINDS[real.kind].speed * (real.haste ? 1.35 : 1);
+  const run = real.st === 'run' && dx === real.face, speed = kitOf(real.kind, G.roster.find(p => p.slot === G.me)?.up).speed * (real.haste ? 1.35 : 1);
   m.x += dx * speed * (run ? 1.85 : 1) * dt; m.z += dz * speed * 0.68 * dt;
   const pull = Math.abs(real.x - m.x) > 160 ? 1 : 1 - (dx || dz ? 0.95 : free ? 0.88 : 0.65) ** dt;
   m.x = Math.max(25, Math.min(W - 25, m.x + (real.x - m.x) * pull));
@@ -405,18 +490,22 @@ function backstage() {
 
 function frame() {
   requestAnimationFrame(frame);
+  if ($('upgrade').open) {
+    const now = performance.now(), since = calm.matches ? 999 : (now - (G.upAt || -1e6)) * 0.06;
+    drawHero($('upCanvas'), G.upKind, since < 30 ? 'a3' : '', since < 30 ? since : calm.matches ? 0 : now * 0.06);
+  }
   if (!G.playing) { backstage(); return; }
   let view = currentView();
   if (!view) return;
   if (G.role === 'guest') view = predict(view);
-  renderer.draw(view, G.me, Object.fromEntries(G.roster.map(p => [p.slot, p.name])), !!G.paused);
+  renderer.draw(view, G.me, Object.fromEntries(G.roster.map(p => [p.slot, `${p.name} Lv${levelOf(p.up)}`])), !!G.paused, Object.fromEntries(G.roster.map(p => [p.slot, p.up])));
   if (view.over) announce(view);
 }
 
 $('name').value = localStorage.getItem('nmr-name') || '';
 const invited = cleanCode(new URLSearchParams(location.search).get('room'));
 if (invited) { $('joinCode').value = invited; $('menuNote').textContent = '朋友邀請你加入。輸入暱稱後按「加入房間」。'; }
-setupTouch();
+setupTouch(); showCoins();
 Promise.allSettled([loadArt(), document.fonts.load('700 20px "NMR Round"', '夜市')]).then(() => {
   if (G.role) drawLobby(); // already past the menu: just refresh the pictures
   requestAnimationFrame(frame);

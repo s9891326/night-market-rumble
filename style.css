@@ -120,6 +120,43 @@ button.seat:disabled { color: #bfb2cc; }
 #go { display: grid; justify-items: center; gap: 4px; padding-top: 14px; }
 #start { width: 100%; font-size: 28px; line-height: 1.2; padding: 11px; letter-spacing: .3em; text-indent: .3em; }
 
+/* ---------- upgrades ---------- */
+/* These use characters the packed font does not have yet; one plain face beats a mix. After tools/build-font.py, drop this rule. */
+#upgrade, #menuUp, #heroUp, #resultUp, #fairBox, #earned { font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; }
+.coin::before { content: ""; display: inline-block; width: .95em; height: .95em; margin-right: .3em; vertical-align: -.12em; border-radius: 50%; background: radial-gradient(circle at 50% 50%, #0000 21%, #b5661b 22% 28%, #0000 29%), linear-gradient(160deg, #fff0a0, #ffc62e 45%, #e58a1f); box-shadow: inset 0 0 0 1.5px #b5661b; }
+#counter .wide { width: 100%; margin-top: 10px; }
+#heroUp { margin-bottom: 10px; background: var(--lamp); }
+#earned { font-size: 20px; font-weight: 700; }
+.seat em { font-style: normal; color: var(--lamp); }
+#upgrade { width: min(980px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 18px 22px 20px; border: 0; border-radius: 10px; color: var(--ink); background: var(--slip); overflow: auto; }
+#upgrade[open] { animation: slip-in .22s ease-out; }
+#upgrade::backdrop { background: #0f0a1ec9; }
+#upgrade header { display: flex; align-items: center; gap: 16px; }
+#upTitle { font-size: 28px; font-weight: 700; color: var(--pen); }
+#upCoins { font-size: 22px; font-weight: 700; margin-right: auto; }
+#upgrade h3 { font-size: 17px; font-weight: 700; color: var(--pen); padding-bottom: 4px; border-bottom: 1.5px solid var(--rule); }
+#upTabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 10px 0 14px; }
+#upTabs .fighter { grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 6px; padding: 2px 6px 4px; }
+#upTabs canvas { grid-row: span 2; }
+#upTabs strong { align-self: end; } #upTabs small { align-self: start; justify-self: start; }
+#upBody { display: grid; grid-template-columns: 190px minmax(0, .8fr) minmax(0, 1.1fr); gap: 22px; }
+#upHero { display: grid; justify-items: center; align-content: start; gap: 4px; }
+#upCanvas { width: 100%; aspect-ratio: 1; border-radius: 10px; background: radial-gradient(circle at 50% 45%, #7a5aa8, #35264f); }
+#upName { border: 0 !important; font-size: 20px !important; }
+#upReset:disabled { opacity: .45; }
+.up { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1.5px solid var(--rule); line-height: 1.35; }
+.up strong { margin-right: 10px; }
+.up span { display: block; font-size: 14px; }
+.up .perk { color: #7b5f70; }
+.up .perk.on { color: #0a6a5d; font-weight: 700; }
+.up button { padding: 7px 4px; background: var(--lamp); }
+.up button:disabled { background: none; border-color: #b9969a; color: #7b5f70; }
+.up button.done { border-color: transparent; color: #0a6a5d; }
+.pips { display: inline-flex; gap: 3px; vertical-align: 1px; }
+.pips u { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--pen); }
+.pips u.star { width: 11px; height: 11px; margin-block: -1px; border-radius: 3px; transform: rotate(45deg) scale(.86); }
+.pips u.on { background: var(--pen); }
+
 /* ---------- fight ---------- */
 #arena { height: 100%; display: grid; place-items: center; background: #0f0a1e; overflow: hidden; }
 #stageBox { position: relative; width: min(100vw, calc(100dvh * 16 / 9)); aspect-ratio: 16 / 9; }
@@ -165,6 +202,10 @@ body[data-screen=arena] { overflow: hidden; }
   #heroName { font-size: 38px; }
   #fighters, #seats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #arena { place-items: start center; padding-top: 60px; }
+  #upgrade { padding: 14px; }
+  #upTabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #upBody { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  #upCanvas { width: 130px; }
   #pad { left: 12px; width: 116px; height: 116px; }
   #buttons { right: 10px; width: 226px; gap: 8px; }
   #buttons button { height: 50px; }

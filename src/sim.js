@@ -1,5 +1,6 @@
 // Fight simulation. No DOM or network access: the host runs it, tests run it in Node.
-import { KINDS, moveOf } from './fighters.js';
+import { KINDS, COMMON } from './fighters.js';
+import { kitOf } from './upgrades.js';
 import { LEVELS, DIFFS, ITEMS } from './levels.js';
 
 export const W = 1800;   // arena width
@@ -15,10 +16,11 @@ const SURVIVAL = [
   { roach: 3 }, { roach: 3, rat: 1 }, { rat: 3 }, { roach: 4, rat: 2 }, { drum: 1, roach: 2 },
 ];
 
+const moveFor = (f, id) => f.kit[id] || COMMON[id];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Sim {
-  // players: [{ slot, kind, team, bot }]
+  // players: [{ slot, kind, team, bot, up }] where `up` is an upgrade build
   constructor({ mode = 'ffa', stage = 0, players, seed = 1, level = 0, diff = 'normal' }) {
     this.level = mode === 'quest' ? LEVELS[level] : null;
     this.levelNo = level; this.diffId = diff; this.diff = DIFFS[diff];
@@ -33,7 +35,7 @@ export class Sim {
     players.forEach((p, i) => {
       const team = this.pve ? 0 : mode === 'team' ? p.team : p.slot + 1;
       const x = this.pve ? 500 + i * 70 : W / 2 + (i - (players.length - 1) / 2) * 210;
-      const f = this.spawn(p.kind, team, x, 40 + (i % 3) * 55, p.slot, !!p.bot);
+      const f = this.spawn(p.kind, team, x, 40 + (i % 3) * 55, p.slot, !!p.bot, p.up);
       f.face = x < W / 2 ? 1 : -1;
     });
     this.playerCount = players.length;
@@ -47,9 +49,9 @@ export class Sim {
     return ((a ^ (a >>> 14)) >>> 0) / 4294967296;
   }
 
-  spawn(kind, team, x, z, slot = -1, bot = true) {
-    const k = KINDS[kind];
-    const f = { id: this.nextId++, kind, team, slot, bot, x, z, y: 0, vx: 0, vz: 0, vy: 0, face: 1,
+  spawn(kind, team, x, z, slot = -1, bot = true, up = null) {
+    const k = kitOf(kind, up);
+    const f = { id: this.nextId++, kind, kit: k, team, slot, bot, x, z, y: 0, vx: 0, vz: 0, vy: 0, face: 1,
       st: 'idle', mv: '', t: 0, hp: k.hp, maxHp: k.hp, mp: 50, guard: GUARD, frozen: 0, poison: 0,
       poisonBy: 0, armor: 0, pow: 0, haste: 0, inv: 60, held: 0, chain: 0, chainT: 0, tapDir: 0, tapT: 0, hits: {},
       buf: 0, bufT: 0, daze: 0, kos: 0, ai: { wait: 0, mask: 0, skill: 60 } };
@@ -81,7 +83,7 @@ export class Sim {
     f.hp = f.maxHp = Math.round(f.hp * crowd * this.diff.hp);
   }
 
-  powerOf(f) { return KINDS[f.kind].power * (f.pow > 0 ? 1.4 : 1) * (this.pve && f.team === PEST_TEAM ? this.diff.dmg : 1); }
+  powerOf(f) { return f.kit.power * (f.pow > 0 ? 1.4 : 1) * (this.pve && f.team === PEST_TEAM ? this.diff.dmg : 1); }
 
   // Debris from above. It aims near a random player, and its shadow gives a warning.
   stepHazard() {
@@ -129,7 +131,7 @@ export class Sim {
   set(f, st, mv = '') { f.st = st; f.mv = mv; f.t = 0; f.hits = {}; }
 
   start(f, id) {
-    const m = moveOf(f.kind, id);
+    const m = moveFor(f, id);
     if (m.cost) { if (f.mp < m.cost) { this.emit('empty', f.x, 90, f.z); return false; } f.mp -= m.cost; }
     this.set(f, 'atk', id);
     if (m.rise) f.vy = m.rise;
@@ -150,14 +152,14 @@ export class Sim {
     if (p & ACTIONS) { f.buf = p & ACTIONS; f.bufT = BUFFER; } else if (f.bufT > 0) f.bufT--;
     if (f.st === 'ko') return;
     if (f.st !== 'guard') f.guard = Math.min(GUARD, f.guard + 0.25);
-    f.mp = Math.min(MAX_MP, f.mp + 0.13);
+    f.mp = Math.min(MAX_MP, f.mp + 0.13 * (f.kit.flow || 1));
     if (f.poison > 0 && f.poison-- % 30 === 0) this.drain(f, 1, f.poisonBy);
     if (f.st === 'ko') return;
     if (f.frozen > 0) { f.frozen--; f.vx = f.vz = 0; return; }
 
     const dx = (h & B.R ? 1 : 0) - (h & B.L ? 1 : 0);
     const dz = (h & B.D ? 1 : 0) - (h & B.U ? 1 : 0);
-    const speed = KINDS[f.kind].speed * (f.haste > 0 ? 1.35 : 1);
+    const speed = f.kit.speed * (f.haste > 0 ? 1.35 : 1);
 
     if (FREE.has(f.st)) {
       if (f.bufT > 0) { p |= f.buf; f.bufT = 0; }
@@ -165,7 +167,7 @@ export class Sim {
       let run = f.st === 'run' && dx === f.face;
       if (tap) { run = f.tapT > 0 && f.tapDir === tap; f.tapDir = tap; f.tapT = 16; }
       if (dx) f.face = dx;
-      for (const [id, bit] of SKILLS) if (p & bit && KINDS[f.kind][id] && this.start(f, id)) return;
+      for (const [id, bit] of SKILLS) if (p & bit && f.kit[id] && this.start(f, id)) return;
       if (p & B.A) {
         if (f.held) { this.start(f, 'toss'); return; }
         if (this.pickUp(f)) return;
@@ -203,7 +205,7 @@ export class Sim {
   }
 
   runMove(f, p) {
-    const m = moveOf(f.kind, f.mv);
+    const m = moveFor(f, f.mv);
     const active = f.t >= (m.on ?? 0) && f.t <= (m.off ?? 0);
     if (f.mv !== 'air') {
       f.vx = m.lunge && active ? f.face * m.lunge : f.vx * 0.7;
@@ -273,8 +275,8 @@ export class Sim {
     }
     if (m.mine) {
       const own = this.shots.filter(s => s.mine && s.owner === f.id);
-      if (own.length >= 3) own[0].life = 0;
-      this.addShot(f, { look: m.mine.look, x: clamp(f.x + f.face * 38, 25, W - 25), life: m.mine.life, mine: m.mine });
+      if (own.length >= (m.mine.max || 3)) own[0].life = 0;
+      this.addShot(f, { look: m.mine.look, x: clamp(f.x + f.face * (38 + 70 * m.shots.indexOf(f.t)), 25, W - 25), life: m.mine.life, mine: m.mine });
     }
     if (m.cloud) {
       this.addShot(f, { look: m.cloud.look, x: clamp(f.x + f.face * m.cloud.ahead, 0, W), life: m.cloud.life, r: m.cloud.r, cloud: m.cloud });
@@ -284,6 +286,7 @@ export class Sim {
       for (const o of this.fighters) {
         if (o.team === f.team && o.st !== 'ko' && Math.hypot(o.x - f.x, o.z - f.z) < m.healR) {
           o.hp = Math.min(o.maxHp, o.hp + m.heal); o.poison = 0;
+          if (m.hasten) o.haste = Math.max(o.haste, m.hasten);
           this.emit('heal', o.x, 80, o.z, m.heal);
         }
       }
@@ -298,8 +301,8 @@ export class Sim {
       if (f.y <= 0) {
         f.y = 0; f.vy = 0;
         if (f.st === 'air' || (f.st === 'atk' && f.mv === 'air')) { this.set(f, 'idle'); f.vx = 0; }
-        else if (f.st === 'atk' && moveOf(f.kind, f.mv).land) {
-          const m = moveOf(f.kind, f.mv);
+        else if (f.st === 'atk' && moveFor(f, f.mv).land) {
+          const m = moveFor(f, f.mv);
           this.addPop(f, m.land, f.x); this.emit('quake', f.x, 0, f.z, m.land.r, f.kind);
           f.vx = 0; f.t = Math.max(f.t, m.len - 16);
         } else if (f.st === 'fly') { this.set(f, 'down'); this.emit('thud', f.x, 0, f.z); }
@@ -310,7 +313,7 @@ export class Sim {
 
   strike(f) {
     if (f.st !== 'atk' || f.frozen) return;
-    const base = moveOf(f.kind, f.mv);
+    const base = moveFor(f, f.mv);
     if (!base.dmg || f.t < base.on || f.t > base.off) return;
     const last = base.fin && f.t >= base.fin.on, m = last ? { ...base, multi: 0, ...base.fin } : base;
     const size = KINDS[f.kind].size || 1;
@@ -330,7 +333,7 @@ export class Sim {
   // Returns true if the attack connected, including against a guard.
   hit(o, src, m, dir, power = this.powerOf(src)) {
     if (o.inv > 0 || o.st === 'ko' || o.st === 'down') return false;
-    let dmg = m.dmg * power;
+    let dmg = m.dmg * power * (o.kit.taken || 1);
     if (o.st === 'guard' && o.face === -dir && !o.frozen) {
       o.guard -= dmg;
       o.vx = dir * 1.5;
@@ -398,7 +401,7 @@ export class Sim {
         for (const o of this.fighters) {
           if (o.team !== s.team && o.st !== 'ko' && !o.inv && Math.hypot(o.x - s.x, (o.z - s.z) * 1.6) < s.cloud.r) {
             if (!s.cloud.clean) { o.poison = 90; o.poisonBy = s.owner; }
-            this.drain(o, s.cloud.dmg, s.owner);
+            this.drain(o, s.cloud.dmg * (o.kit.taken || 1), s.owner);
             this.emit('sting', o.x, 70, o.z, 0, s.look);
           }
         }
@@ -512,7 +515,7 @@ export class Sim {
       if (d < best) { best = d; foe = o; }
     }
     if (!foe) { ai.mask = 0; return none; }
-    const dx = foe.x - f.x, dz = foe.z - f.z, k = KINDS[f.kind];
+    const dx = foe.x - f.x, dz = foe.z - f.z, k = f.kit;
     const toward = dx > 0 ? B.R : B.L, away = dx > 0 ? B.L : B.R;
     let h = 0, p = 0;
     if (Math.abs(dz) > 14) h |= dz > 0 ? B.D : B.U;
